@@ -100,7 +100,19 @@
     </p>
 
     <div class="creator-publications-table-wrap">
-      <table class="creator-publications-table">
+      
+<form id="creatorDraftForm" class="creator-draft-form">
+  <h3>Create a new draft</h3>
+  <label for="creatorDraftTitle">Draft title</label>
+  <input id="creatorDraftTitle" type="text" maxlength="200"
+    placeholder="Enter a working title" required>
+  <label for="creatorDraftDescription">Description</label>
+  <textarea id="creatorDraftDescription" rows="3"
+    placeholder="Write a short description"></textarea>
+  <button type="submit" id="creatorSaveDraftButton">Save draft</button>
+  <p id="creatorDraftMessage" role="status" aria-live="polite"></p>
+</form>
+<table class="creator-publications-table">
         <thead>
           <tr>
             <th>Title</th>

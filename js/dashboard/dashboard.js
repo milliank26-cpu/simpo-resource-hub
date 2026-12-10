@@ -303,6 +303,7 @@ function setupSuperAdminNavigation(account) {
 
 
 
+
 async function loadCreatorPublications(account) {
   const body = document.getElementById("creatorPublicationsBody");
   const message = document.getElementById("creatorPublicationsMessage");
@@ -313,7 +314,7 @@ async function loadCreatorPublications(account) {
 
   const { data, error } = await client
     .from("simpo_content_items")
-    .select("id,title,description,content_type,status,created_at")
+    .select("id,title,description,content_type,status,storage_path,created_at")
     .eq("creator_user_id", account.user_id)
     .order("created_at", { ascending: false });
 
@@ -327,39 +328,56 @@ async function loadCreatorPublications(account) {
   for (const item of items) {
     const tr = document.createElement("tr");
 
-    const values = [
+    [
       item.title || "Untitled",
       item.content_type || "Resource",
       item.status || "Unknown",
       item.created_at ? new Date(item.created_at).toLocaleDateString() : "—"
-    ];
-
-    values.forEach(value => {
+    ].forEach(value => {
       const td = document.createElement("td");
       td.textContent = value;
       tr.appendChild(td);
     });
 
-    const actionCell = document.createElement("td");
-    const editButton = document.createElement("button");
-    editButton.type = "button";
-    editButton.textContent = "Edit";
-    editButton.dataset.editPublication = item.id;
-    editButton.dataset.title = item.title || "";
-    editButton.dataset.description = item.description || "";
-    editButton.className = "creator-edit-publication";
-    actionCell.appendChild(editButton);
-    tr.appendChild(actionCell);
+    const actions = document.createElement("td");
 
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.dataset.editPublication = item.id;
+    edit.dataset.title = item.title || "";
+    edit.dataset.description = item.description || "";
+    edit.className = "creator-edit-publication";
+    actions.appendChild(edit);
+
+    if (item.status === "draft") {
+      const publish = document.createElement("button");
+      publish.type = "button";
+      publish.textContent = "Publish";
+      publish.dataset.publishDraft = item.id;
+      publish.disabled = !item.storage_path;
+      publish.title = item.storage_path
+        ? "Publish this draft"
+        : "Upload and attach a file before publishing";
+      actions.appendChild(publish);
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Delete";
+      remove.dataset.deleteDraft = item.id;
+      actions.appendChild(remove);
+    }
+
+    tr.appendChild(actions);
     body.appendChild(tr);
   }
 
   if (message) {
-    message.textContent = items.length
-      ? `${items.length} publication(s) found.`
-      : "You have not published any resources yet.";
+    const drafts = items.filter(item => item.status === "draft").length;
+    message.textContent = `${items.length} publication(s) · ${drafts} draft(s).`;
   }
 }
+
 
 
 
@@ -412,6 +430,115 @@ function setupCreatorPublicationEditing(account) {
   });
 }
 
+
+function setupCreatorDraftManagement(account) {
+  const form = document.getElementById("creatorDraftForm");
+  const body = document.getElementById("creatorPublicationsBody");
+  const message = document.getElementById("creatorDraftMessage");
+
+  if (form && form.dataset.bound !== "true") {
+    form.dataset.bound = "true";
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+
+      const titleInput = document.getElementById("creatorDraftTitle");
+      const descriptionInput = document.getElementById("creatorDraftDescription");
+      const saveButton = document.getElementById("creatorSaveDraftButton");
+
+      const title = titleInput.value.trim();
+      const description = descriptionInput.value.trim();
+
+      if (!title) {
+        if (message) message.textContent = "Enter a draft title.";
+        return;
+      }
+
+      saveButton.disabled = true;
+      saveButton.textContent = "Saving...";
+
+      const { error } = await client
+        .from("simpo_content_items")
+        .insert({
+          creator_user_id: account.user_id,
+          title,
+          description,
+          content_type: "resource",
+          status: "draft",
+          storage_path: ""
+        });
+
+      saveButton.disabled = false;
+      saveButton.textContent = "Save draft";
+
+      if (error) {
+        if (message) message.textContent = "Could not save draft: " + error.message;
+        return;
+      }
+
+      form.reset();
+      if (message) message.textContent = "Draft saved successfully.";
+      await loadCreatorPublications(account);
+    });
+  }
+
+  if (body && body.dataset.draftActionsBound !== "true") {
+    body.dataset.draftActionsBound = "true";
+
+    body.addEventListener("click", async event => {
+      const deleteButton = event.target.closest("[data-delete-draft]");
+      const publishButton = event.target.closest("[data-publish-draft]");
+
+      if (deleteButton) {
+        const id = deleteButton.dataset.deleteDraft;
+        if (!window.confirm("Delete this draft permanently?")) return;
+
+        deleteButton.disabled = true;
+
+        const { error } = await client
+          .from("simpo_content_items")
+          .delete()
+          .eq("id", id)
+          .eq("creator_user_id", account.user_id)
+          .eq("status", "draft");
+
+        if (error) {
+          window.alert("Could not delete draft: " + error.message);
+          deleteButton.disabled = false;
+          return;
+        }
+
+        await loadCreatorPublications(account);
+      }
+
+      if (publishButton) {
+        const id = publishButton.dataset.publishDraft;
+
+        if (!window.confirm("Publish this draft?")) return;
+
+        publishButton.disabled = true;
+
+        const { error } = await client
+          .from("simpo_content_items")
+          .update({ status: "published" })
+          .eq("id", id)
+          .eq("creator_user_id", account.user_id)
+          .eq("status", "draft")
+          .not("storage_path", "is", null)
+          .neq("storage_path", "");
+
+        if (error) {
+          window.alert("Could not publish draft: " + error.message);
+          publishButton.disabled = false;
+          return;
+        }
+
+        await loadCreatorPublications(account);
+      }
+    });
+  }
+}
+
 function setupCreatorCentre(account) {
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
@@ -422,6 +549,7 @@ function setupCreatorCentre(account) {
   if (!isCreator) return;
 
   loadCreatorPublications(account);
+  setupCreatorDraftManagement(account);
   $("refreshCreatorPublications").addEventListener("click", () =>
     loadCreatorPublications(account)
   );
