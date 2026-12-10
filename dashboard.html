@@ -75,6 +75,93 @@
   </div>
 </section>
 
+<section id="publishingOversight" class="workspace-section" hidden>
+  <h2>Resource &amp; Publishing Oversight</h2>
+  <p>Review and manage learning resources and creator publications.</p>
+
+  <div class="publishing-toolbar">
+    <label for="contentStatusFilter">Filter content</label>
+    <select id="contentStatusFilter">
+      <option value="">All statuses</option>
+      <option value="draft">Draft</option>
+      <option value="pending_review">Pending review</option>
+      <option value="published">Published</option>
+      <option value="rejected">Rejected</option>
+      <option value="archived">Archived</option>
+    </select>
+    <button type="button" id="refreshContentButton">Refresh</button>
+    <span id="publishingMessage" role="status" aria-live="polite"></span>
+  </div>
+
+  <div class="account-table-wrap">
+    <table class="account-table publishing-table">
+      <thead>
+        <tr>
+          <th>Content</th>
+          <th>Creator ID</th>
+          <th>Type</th>
+          <th>Status</th>
+          <th>Submitted</th>
+          <th>Review note</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="publishingTableBody">
+        <tr><td colspan="7">Content will appear here.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="platformSettings" class="workspace-section" hidden>
+  <h2>Platform Settings</h2>
+  <p>Manage the identity and operating controls of SIMPO.</p>
+
+  <form id="platformSettingsForm" class="platform-settings-form">
+    <div class="settings-field">
+      <label for="settingPlatformName">Platform name</label>
+      <input id="settingPlatformName" type="text" maxlength="80" required>
+    </div>
+
+    <div class="settings-toggle">
+      <input id="settingRegistration" type="checkbox">
+      <label for="settingRegistration">Allow new account registrations</label>
+    </div>
+
+    <div class="settings-toggle">
+      <input id="settingPublishing" type="checkbox">
+      <label for="settingPublishing">Allow publishing</label>
+    </div>
+
+    <div class="settings-toggle">
+      <input id="settingMaintenance" type="checkbox">
+      <label for="settingMaintenance">Enable maintenance mode</label>
+    </div>
+
+    <div class="settings-field">
+      <label for="settingMaintenanceMessage">Maintenance message</label>
+      <textarea id="settingMaintenanceMessage" rows="3" maxlength="1000"></textarea>
+    </div>
+
+    <div class="settings-toggle">
+      <input id="settingAnnouncement" type="checkbox">
+      <label for="settingAnnouncement">Enable platform announcement</label>
+    </div>
+
+    <div class="settings-field">
+      <label for="settingAnnouncementMessage">Announcement message</label>
+      <textarea id="settingAnnouncementMessage" rows="3" maxlength="1000"></textarea>
+    </div>
+
+    <div class="settings-actions">
+      <button type="submit" id="savePlatformSettingsButton">Save changes</button>
+      <button type="button" id="reloadPlatformSettingsButton">Reload settings</button>
+    </div>
+  </form>
+
+  <p id="platformSettingsMessage" role="status" aria-live="polite"></p>
+</section>
+
 <section id="platformActivity" class="workspace-section" hidden>
   <h2>Platform Activity</h2>
   <p>Recent administrative actions across the SIMPO platform.</p>

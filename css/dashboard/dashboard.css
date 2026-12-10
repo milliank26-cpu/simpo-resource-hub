@@ -316,3 +316,127 @@ button, a {
   overflow-wrap: anywhere;
   max-width: 260px;
 }
+
+
+/* SIMPO Platform Settings */
+.platform-settings-form {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+  margin-top: 22px;
+}
+.settings-field {
+  display: grid;
+  gap: 8px;
+}
+.settings-field label,
+.settings-toggle label {
+  color: #e2e7f1;
+}
+.settings-field input,
+.settings-field textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #343b50;
+  border-radius: 9px;
+  background: #111827;
+  color: #f4f6fb;
+  font: inherit;
+  box-sizing: border-box;
+}
+.settings-field textarea {
+  resize: vertical;
+}
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid #293247;
+  border-radius: 9px;
+  background: #151d2d;
+}
+.settings-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #5268ed;
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.settings-actions button {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: #5268ed;
+  color: white;
+  cursor: pointer;
+}
+.settings-actions button:last-child {
+  background: #293247;
+}
+.settings-actions button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+#platformSettingsMessage {
+  color: #aebcfb;
+  margin-top: 14px;
+}
+
+
+/* SIMPO Publishing Oversight */
+.publishing-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+.publishing-toolbar select {
+  padding: 11px;
+  border: 1px solid #343b50;
+  border-radius: 9px;
+  background: #111827;
+  color: #f4f6fb;
+}
+.publishing-toolbar button,
+.publishing-actions button {
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: #5268ed;
+  color: #fff;
+  cursor: pointer;
+  margin: 2px;
+}
+.publishing-toolbar button:disabled,
+.publishing-actions button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+.publishing-toolbar span {
+  color: #aebcfb;
+  font-size: .9rem;
+}
+.publishing-table {
+  min-width: 1050px;
+}
+.publishing-table td {
+  overflow-wrap: anywhere;
+  max-width: 240px;
+}
+.publishing-table td input {
+  width: 180px;
+  box-sizing: border-box;
+  padding: 9px;
+  border: 1px solid #343b50;
+  border-radius: 7px;
+  background: #111827;
+  color: #f4f6fb;
+}
+.publishing-actions {
+  min-width: 220px;
+}

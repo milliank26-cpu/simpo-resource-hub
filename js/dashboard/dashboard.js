@@ -400,6 +400,285 @@ async function loadPlatformActivity() {
   }
 }
 
+
+async function loadPlatformSettings() {
+  const message = $("platformSettingsMessage");
+  const saveButton = $("savePlatformSettingsButton");
+
+  message.textContent = "Loading settings...";
+  saveButton.disabled = true;
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_get_platform_settings"
+    );
+
+    if (error) throw error;
+
+    const settings = {};
+    (data || []).forEach((item) => {
+      settings[item.setting_key] = item.setting_value;
+    });
+
+    $("settingPlatformName").value = settings.platform_name ?? "SIMPO";
+    $("settingRegistration").checked = settings.registration_enabled ?? true;
+    $("settingPublishing").checked = settings.publishing_enabled ?? true;
+    $("settingMaintenance").checked = settings.maintenance_mode ?? false;
+    $("settingMaintenanceMessage").value =
+      settings.maintenance_message ?? "";
+    $("settingAnnouncement").checked =
+      settings.announcement_enabled ?? false;
+    $("settingAnnouncementMessage").value =
+      settings.announcement_message ?? "";
+
+    message.textContent = "Platform settings loaded.";
+  } catch (error) {
+    console.error("Platform settings load error:", error);
+    message.textContent =
+      error.message || "Could not load platform settings.";
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+async function savePlatformSettings(event) {
+  event.preventDefault();
+
+  const message = $("platformSettingsMessage");
+  const saveButton = $("savePlatformSettingsButton");
+
+  const settings = {
+    platform_name: $("settingPlatformName").value.trim(),
+    registration_enabled: $("settingRegistration").checked,
+    publishing_enabled: $("settingPublishing").checked,
+    maintenance_mode: $("settingMaintenance").checked,
+    maintenance_message: $("settingMaintenanceMessage").value.trim(),
+    announcement_enabled: $("settingAnnouncement").checked,
+    announcement_message: $("settingAnnouncementMessage").value.trim()
+  };
+
+  if (!settings.platform_name) {
+    message.textContent = "Enter a platform name before saving.";
+    return;
+  }
+
+  message.textContent = "Saving platform settings...";
+  saveButton.disabled = true;
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_update_platform_settings",
+      { p_settings: settings }
+    );
+
+    if (error) throw error;
+    if (data !== true) throw new Error("Settings were not confirmed as saved.");
+
+    message.textContent = "Platform settings saved successfully.";
+  } catch (error) {
+    console.error("Platform settings save error:", error);
+    message.textContent =
+      error.message || "Could not save platform settings.";
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+
+async function loadPublishingOversight() {
+  const body = $("publishingTableBody");
+  const message = $("publishingMessage");
+  const refreshButton = $("refreshContentButton");
+  const status = $("contentStatusFilter").value;
+
+  message.textContent = "Loading content...";
+  refreshButton.disabled = true;
+  body.replaceChildren();
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_list_content",
+      {
+        p_status: status || null,
+        p_limit: 200
+      }
+    );
+
+    if (error) throw error;
+
+    if (!Array.isArray(data) || data.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "No content found for this filter.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      message.textContent = "No matching content.";
+      return;
+    }
+
+    data.forEach((item) => {
+      const row = document.createElement("tr");
+
+      const values = [
+        item.title || "Untitled",
+        item.creator_user_id || "Unknown",
+        item.content_type || "Unknown",
+        String(item.status || "unknown").replaceAll("_", " "),
+        item.created_at
+          ? new Date(item.created_at).toLocaleString()
+          : "Unknown"
+      ];
+
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.textContent = index === 1 && value.length > 22
+          ? value.slice(0, 8) + "…" + value.slice(-6)
+          : value;
+        row.appendChild(cell);
+      });
+
+      const noteCell = document.createElement("td");
+      const noteInput = document.createElement("input");
+      noteInput.type = "text";
+      noteInput.maxLength = 1000;
+      noteInput.placeholder = "Optional review note";
+      noteInput.value = item.review_note || "";
+      noteInput.setAttribute("aria-label", "Review note for " + (item.title || "content"));
+      noteCell.appendChild(noteInput);
+      row.appendChild(noteCell);
+
+      const actionCell = document.createElement("td");
+      actionCell.className = "publishing-actions";
+
+      const actions = [
+        { label: "Publish", status: "published" },
+        { label: "Reject", status: "rejected" },
+        { label: "Archive", status: "archived" }
+      ];
+
+      actions.forEach((action) => {
+        if (item.status === action.status) return;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = action.label;
+        button.addEventListener("click", () => {
+          reviewContentItem(
+            item.id,
+            action.status,
+            noteInput.value,
+            button
+          );
+        });
+        actionCell.appendChild(button);
+      });
+
+      row.appendChild(actionCell);
+      body.appendChild(row);
+    });
+
+    message.textContent = "Showing " + data.length + " content items.";
+  } catch (error) {
+    console.error("Publishing oversight error:", error);
+    message.textContent = error.message || "Could not load content.";
+
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.textContent = "Content could not be loaded. Please refresh.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
+async function reviewContentItem(contentId, status, note, button) {
+  const message = $("publishingMessage");
+
+  if (!contentId) {
+    message.textContent = "Content identifier is missing.";
+    return;
+  }
+
+  const actionName = status === "published"
+    ? "publish"
+    : status === "rejected"
+      ? "reject"
+      : "archive";
+
+  if (!confirm("Are you sure you want to " + actionName + " this content?")) {
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "Updating content...";
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_review_content",
+      {
+        p_content_id: contentId,
+        p_status: status,
+        p_review_note: note.trim() || null
+      }
+    );
+
+    if (error) throw error;
+    if (data !== true) throw new Error("The content update was not confirmed.");
+
+    message.textContent = "Content successfully updated.";
+    await loadPublishingOversight();
+  } catch (error) {
+    console.error("Content review error:", error);
+    message.textContent = error.message || "Could not update content.";
+    button.disabled = false;
+  }
+}
+
+function setupPublishingOversight(account) {
+  const section = $("publishingOversight");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const canManage = roles.includes("super_admin") || roles.includes("admin");
+
+  section.hidden = !canManage;
+  if (!canManage) return;
+
+  $("refreshContentButton").addEventListener(
+    "click",
+    loadPublishingOversight
+  );
+
+  $("contentStatusFilter").addEventListener(
+    "change",
+    loadPublishingOversight
+  );
+
+  loadPublishingOversight();
+}
+
+function setupPlatformSettings(account) {
+  const section = $("platformSettings");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isSuperAdmin = roles.includes("super_admin");
+
+  section.hidden = !isSuperAdmin;
+  if (!isSuperAdmin) return;
+
+  $("platformSettingsForm").addEventListener(
+    "submit",
+    savePlatformSettings
+  );
+
+  $("reloadPlatformSettingsButton").addEventListener(
+    "click",
+    loadPlatformSettings
+  );
+
+  loadPlatformSettings();
+}
+
 function setupPlatformActivity(account) {
   const section = $("platformActivity");
   const roles = Array.isArray(account.roles) ? account.roles : [];
@@ -548,6 +827,8 @@ async function initialise() {
       }
 
       renderCentre(result.account);
+    setupPublishingOversight(result.account);
+    setupPlatformSettings(result.account);
       setupPlatformOverview(result.account);
       setupAccountDirectory(result.account);
       setupRoleGovernance(result.account);
