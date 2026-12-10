@@ -731,7 +731,117 @@ async function loadCreatorProfile(account) {
   }, { once: true });
 }
 
+
+async function loadCreatorAnalytics(account) {
+  const centre = $("creatorCentre");
+  if (!centre) return;
+
+  let panel = $("creatorAnalytics");
+
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "creatorAnalytics";
+    panel.style.cssText = "margin:24px 0;padding:20px;border:1px solid var(--border-color, #344256);border-radius:14px;";
+    panel.innerHTML = `
+      <h2>Publication Analytics</h2>
+      <p>Live overview of your SIMPO publishing activity.</p>
+      <div id="creatorAnalyticsCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0;"></div>
+      <h3>Publication Breakdown</h3>
+      <div id="creatorAnalyticsBreakdown"></div>
+      <h3 style="margin-top:20px;">Recently Added</h3>
+      <div id="creatorAnalyticsRecent"></div>
+      <p id="creatorAnalyticsMessage" role="status"></p>
+      <button type="button" id="refreshCreatorAnalytics">Refresh analytics</button>
+    `;
+    centre.prepend(panel);
+  }
+
+  const userId = account?.user?.id || account?.id;
+  const message = $("creatorAnalyticsMessage");
+
+  if (!userId) {
+    message.textContent = "Creator account information unavailable.";
+    return;
+  }
+
+  const refresh = async () => {
+    message.textContent = "Updating analytics...";
+
+    const { data, error } = await client
+      .from("simpo_content_items")
+      .select("id,title,status,content_type,content_format,created_at")
+      .eq("creator_user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      message.textContent = "Could not load analytics: " + error.message;
+      return;
+    }
+
+    const items = data || [];
+    const count = status => items.filter(item => item.status === status).length;
+
+    const metrics = [
+      ["Total publications", items.length],
+      ["Published", count("published")],
+      ["Drafts", count("draft")],
+      ["Pending review", count("pending_review")],
+      ["Rejected", count("rejected")],
+      ["Archived", count("archived")]
+    ];
+
+    $("creatorAnalyticsCards").innerHTML = metrics.map(([label, value]) => `
+      <div style="padding:16px;border-radius:10px;background:var(--card-bg, #202f45);">
+        <div style="font-size:26px;font-weight:700;">${value}</div>
+        <div style="font-size:13px;opacity:.8;">${label}</div>
+      </div>
+    `).join("");
+
+    const types = {};
+    items.forEach(item => {
+      const type = item.content_format || item.content_type || "Unspecified";
+      types[type] = (types[type] || 0) + 1;
+    });
+
+    $("creatorAnalyticsBreakdown").innerHTML =
+      Object.keys(types).length
+        ? Object.entries(types).map(([type, total]) => `
+            <div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border-color, #344256);">
+              <span>${type.replace(/[&<>"']/g, "")}</span>
+              <strong>${total}</strong>
+            </div>
+          `).join("")
+        : "<p>No publications recorded yet.</p>";
+
+    const recent = items.slice(0, 5);
+
+    $("creatorAnalyticsRecent").innerHTML =
+      recent.length
+        ? recent.map(item => `
+            <div style="padding:10px 0;border-bottom:1px solid var(--border-color, #344256);">
+              <strong>${String(item.title || "Untitled").replace(/[&<>"']/g, "")}</strong>
+              <span style="float:right;">${String(item.status || "").replace(/[&<>"']/g, "")}</span>
+              <div style="font-size:12px;opacity:.7;">
+                ${item.created_at ? new Date(item.created_at).toLocaleDateString() : ""}
+              </div>
+            </div>
+          `).join("")
+        : "<p>Your publications will appear here.</p>";
+
+    message.textContent = "Analytics updated successfully.";
+  };
+
+  const button = $("refreshCreatorAnalytics");
+  if (button && !button.dataset.bound) {
+    button.dataset.bound = "true";
+    button.addEventListener("click", refresh);
+  }
+
+  await refresh();
+}
+
 function setupCreatorCentre(account) {
+  loadCreatorAnalytics(account);
   loadCreatorProfile(account);
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
