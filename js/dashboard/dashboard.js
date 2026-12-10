@@ -520,113 +520,157 @@ function setupCreatorDraftManagement(account) {
 }
 
 
+
 async function loadCreatorEarnings(account) {
-  const message = $("creatorEarningsMessage");
-  const body = $("creatorTransactionsBody");
-  if (!message || !body) return;
+  const ids = {
+    gross: $("creatorGrossSales"),
+    fees: $("creatorPlatformFees"),
+    earnings: $("creatorTotalEarnings"),
+    confirmed: $("creatorConfirmedSales"),
+    pending: $("creatorPendingSales"),
+    body: $("creatorTransactionsBody")
+  };
 
-  message.textContent = "Loading financial records...";
-  body.replaceChildren();
+  const formatAmount = (amount, currency) => {
+    const value = Number(amount || 0);
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: currency || "UGX",
+        maximumFractionDigits: 2
+      }).format(value);
+    } catch (_) {
+      return `${currency || "UGX"} ${value.toLocaleString()}`;
+    }
+  };
 
-  try {
-    const { data, error } = await client.rpc(
-      "simpo_creator_financial_overview"
-    );
+  const setCard = (element, value) => {
+    if (element) element.textContent = value;
+  };
 
-    if (error) throw error;
+  const { data, error } = await client.rpc(
+    "simpo_creator_financial_overview"
+  );
 
-    const summary = data || {};
-    const currencies = Array.isArray(summary.currencies)
-      ? summary.currencies : [];
+  if (error) {
+    setCard(ids.gross, "Unavailable");
+    setCard(ids.fees, "Unavailable");
+    setCard(ids.earnings, "Unavailable");
+    if (ids.body) {
+      ids.body.innerHTML = "";
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "Could not load earnings: " + error.message;
+      row.appendChild(cell);
+      ids.body.appendChild(row);
+    }
+    return;
+  }
 
-    const money = (amount, currency) => {
-      const value = Number(amount || 0);
-      try {
-        return new Intl.NumberFormat(undefined, {
-          style: "currency",
-          currency: currency || "UGX",
-          maximumFractionDigits: 2
-        }).format(value);
-      } catch {
-        return (currency || "UGX") + " " + value.toLocaleString();
+  const currencies = Array.isArray(data?.currencies)
+    ? data.currencies
+    : [];
+
+  const currencyLines = (field) => currencies.length
+    ? currencies.map(item =>
+        formatAmount(item[field], item.currency)
+      ).join(" | ")
+    : "0";
+
+  setCard(ids.gross, currencyLines("gross_revenue"));
+  setCard(ids.fees, currencyLines("platform_fees"));
+  setCard(ids.earnings, currencyLines("creator_earnings"));
+
+  const confirmed = currencies.reduce(
+    (sum, item) => sum + Number(item.confirmed_sales || 0), 0
+  );
+  const pending = currencies.reduce(
+    (sum, item) => sum + Number(item.pending_sales || 0), 0
+  );
+
+  setCard(ids.confirmed, confirmed.toLocaleString());
+  setCard(ids.pending, pending.toLocaleString());
+
+  if (ids.body) {
+    const table = ids.body.closest("table");
+
+    if (table) {
+      let head = table.querySelector("thead");
+      if (!head) {
+        head = document.createElement("thead");
+        table.insertBefore(head, table.firstChild);
       }
-    };
 
-    const formatBreakdown = (key) => {
-      if (!currencies.length) return "0";
-
-      return currencies.map(item =>
-        money(item[key], item.currency)
-      ).join(" | ");
-    };
-
-    const totalSales = currencies.reduce(
-      (sum, item) => sum + Number(item.total_sales || 0), 0
-    );
-
-    const values = {
-      creatorGrossSales: formatBreakdown("gross_revenue"),
-      creatorPlatformFees: formatBreakdown("platform_fees"),
-      creatorTotalEarnings: formatBreakdown("creator_earnings"),
-      creatorConfirmedSales: totalSales.toLocaleString(),
-      creatorPendingSales: formatBreakdown("pending_payout")
-    };
-
-    Object.entries(values).forEach(([id, value]) => {
-      const element = $(id);
-      if (element) element.textContent = value;
-    });
-
-    const pendingLabel = document.querySelector(
-      'label[for="creatorPendingSales"]'
-    );
-    if (pendingLabel) pendingLabel.textContent = "Pending payouts";
-
-    const sales = Array.isArray(summary.recent_sales)
-      ? summary.recent_sales : [];
-
-    if (!sales.length) {
-      message.textContent =
-        "No sales recorded yet. Your verified transactions will appear here.";
-      return;
+      head.innerHTML = `
+        <tr>
+          <th>Publication</th>
+          <th>Gross sale</th>
+          <th>Your earnings</th>
+          <th>Currency</th>
+          <th>Payment</th>
+          <th>Payout</th>
+          <th>Date</th>
+        </tr>
+      `;
     }
 
-    sales.forEach(sale => {
+    ids.body.innerHTML = "";
+
+    const sales = Array.isArray(data?.recent_sales)
+      ? data.recent_sales
+      : [];
+
+    if (!sales.length) {
       const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "No sales recorded yet.";
+      row.appendChild(cell);
+      ids.body.appendChild(row);
+    } else {
+      sales.forEach(sale => {
+        const row = document.createElement("tr");
+        const values = [
+          sale.resource_title || "Publication",
+          formatAmount(sale.gross_amount, sale.currency),
+          formatAmount(sale.creator_earning, sale.currency),
+          sale.currency || "UGX",
+          sale.payment_status || "pending",
+          sale.payout_status || "pending",
+          sale.created_at
+            ? new Date(sale.created_at).toLocaleDateString()
+            : "—"
+        ];
 
-      const status = [
-        sale.payment_status || "Pending",
-        sale.payout_status
-          ? "Payout: " + sale.payout_status
-          : ""
-      ].filter(Boolean).join(" · ");
+        values.forEach(value => {
+          const cell = document.createElement("td");
+          cell.textContent = String(value);
+          row.appendChild(cell);
+        });
 
-      const cells = [
-        sale.resource_title || "Untitled publication",
-        money(sale.gross_amount, sale.currency),
-        status,
-        sale.created_at
-          ? new Date(sale.created_at).toLocaleDateString()
-          : "—"
-      ];
-
-      cells.forEach(value => {
-        const cell = document.createElement("td");
-        cell.textContent = String(value);
-        row.appendChild(cell);
+        ids.body.appendChild(row);
       });
+    }
+  }
 
-      body.appendChild(row);
-    });
+  let note = $("creatorEarningsCurrencyNote");
+  if (!note && ids.earnings) {
+    note = document.createElement("p");
+    note.id = "creatorEarningsCurrencyNote";
+    note.style.fontSize = "0.85em";
+    note.style.opacity = "0.8";
+    ids.earnings.insertAdjacentElement("afterend", note);
+  }
 
-    message.textContent =
-      "Showing your " + sales.length + " most recent financial records.";
-
-  } catch (error) {
-    console.error("Creator earnings error:", error);
-    message.textContent =
-      "Unable to load financial records: " +
-      (error.message || "Unknown error");
+  if (note) {
+    note.textContent = currencies.length
+      ? "Currency breakdown: " + currencies.map(item =>
+          `${item.currency}: ${Number(item.total_sales || 0)} sale(s), ` +
+          `pending payout ${formatAmount(item.pending_payout, item.currency)}, ` +
+          `paid out ${formatAmount(item.paid_out, item.currency)}`
+        ).join(" | ")
+      : "No financial activity recorded yet.";
   }
 }
 
