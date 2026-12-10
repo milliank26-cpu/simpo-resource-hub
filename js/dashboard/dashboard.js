@@ -1055,9 +1055,237 @@ async function loadCreatorSettings(account) {
   }
 }
 
+
+async function loadCreatorPerformanceAnalytics(account) {
+  if (!account || !account.id) return;
+
+  const host = $("creatorCentre");
+  if (!host) return;
+
+  let panel = $("creatorPerformanceAnalytics");
+
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "creatorPerformanceAnalytics";
+    panel.className = "creator-analytics-panel";
+    panel.innerHTML = `
+      <div class="creator-analytics-heading">
+        <div>
+          <h2>Creator Analytics</h2>
+          <p>Understand your publishing activity and financial performance.</p>
+        </div>
+        <button type="button" id="refreshCreatorPerformance">Refresh Analytics</button>
+      </div>
+      <div id="creatorAnalyticsMessage" role="status">Loading your analytics...</div>
+      <div id="creatorAnalyticsStats" class="creator-analytics-grid"></div>
+      <div class="creator-analytics-columns">
+        <div class="creator-analytics-card">
+          <h3>Publication Breakdown</h3>
+          <div id="creatorAnalyticsBreakdown"></div>
+        </div>
+        <div class="creator-analytics-card">
+          <h3>Financial Performance</h3>
+          <div id="creatorAnalyticsFinance"></div>
+        </div>
+      </div>
+      <div class="creator-analytics-card">
+        <h3>Recent Sales</h3>
+        <div class="creator-analytics-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Publication</th>
+                <th>Sale</th>
+                <th>Your Earnings</th>
+                <th>Payment</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="creatorAnalyticsSales"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    host.appendChild(panel);
+  }
+
+  const message = $("creatorAnalyticsMessage");
+  const stats = $("creatorAnalyticsStats");
+  const breakdown = $("creatorAnalyticsBreakdown");
+  const finance = $("creatorAnalyticsFinance");
+  const salesBody = $("creatorAnalyticsSales");
+
+  const escapeHTML = value => String(value ?? "").replace(
+    /[&<>"']/g,
+    char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]
+  );
+
+  const money = (value, currency) =>
+    `${escapeHTML(currency || "")} ${Number(value || 0).toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}`;
+
+  async function refresh() {
+    message.textContent = "Refreshing analytics...";
+
+    const [contentResult, salesResult] = await Promise.all([
+      client
+        .from("simpo_content_items")
+        .select("id,title,status,content_type,created_at")
+        .eq("creator_user_id", account.id)
+        .order("created_at", { ascending: false }),
+
+      client
+        .from("simpo_creator_sales")
+        .select("resource_title,gross_amount,creator_earning,currency,payment_status,payout_status,created_at")
+        .eq("creator_user_id", account.id)
+        .order("created_at", { ascending: false })
+        .limit(100)
+    ]);
+
+    if (contentResult.error) {
+      message.textContent = "Could not load publication analytics: " + contentResult.error.message;
+      return;
+    }
+
+    if (salesResult.error) {
+      message.textContent = "Could not load sales analytics: " + salesResult.error.message;
+      return;
+    }
+
+    const items = contentResult.data || [];
+    const sales = salesResult.data || [];
+
+    const count = status =>
+      items.filter(item => item.status === status).length;
+
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+
+    const recentPublications = items.filter(item =>
+      item.created_at && new Date(item.created_at).getTime() >= thirtyDaysAgo
+    ).length;
+
+    const publishedRecently = items.filter(item =>
+      item.status === "published" &&
+      item.created_at &&
+      new Date(item.created_at).getTime() >= thirtyDaysAgo
+    ).length;
+
+    const cards = [
+      ["Total Publications", items.length],
+      ["Published", count("published")],
+      ["Drafts", count("draft")],
+      ["Pending Review", count("pending_review")],
+      ["Rejected", count("rejected")],
+      ["Archived", count("archived")],
+      ["Added in 30 Days", recentPublications],
+      ["Published in 30 Days", publishedRecently]
+    ];
+
+    stats.innerHTML = cards.map(([label, value]) => `
+      <div class="creator-analytics-stat">
+        <span>${escapeHTML(label)}</span>
+        <strong>${Number(value).toLocaleString()}</strong>
+      </div>
+    `).join("");
+
+    const types = {};
+    items.forEach(item => {
+      const type = item.content_type || "Other";
+      types[type] = (types[type] || 0) + 1;
+    });
+
+    breakdown.innerHTML = Object.keys(types).length
+      ? Object.entries(types).map(([type, total]) => `
+          <div class="creator-analytics-breakdown-row">
+            <span>${escapeHTML(type)}</span>
+            <strong>${total}</strong>
+          </div>
+        `).join("")
+      : "<p>No publications yet.</p>";
+
+    const currencies = {};
+
+    sales.forEach(sale => {
+      const currency = sale.currency || "Unspecified";
+      if (!currencies[currency]) {
+        currencies[currency] = {
+          sales: 0,
+          confirmed: 0,
+          pending: 0,
+          earnings: 0,
+          pendingPayout: 0,
+          paidOut: 0
+        };
+      }
+
+      const row = currencies[currency];
+      row.sales += Number(sale.gross_amount || 0);
+
+      if (sale.payment_status === "paid" || sale.payment_status === "confirmed") {
+        row.confirmed += Number(sale.gross_amount || 0);
+        row.earnings += Number(sale.creator_earning || 0);
+
+        if (sale.payout_status === "paid" || sale.payout_status === "completed") {
+          row.paidOut += Number(sale.creator_earning || 0);
+        } else {
+          row.pendingPayout += Number(sale.creator_earning || 0);
+        }
+      } else if (sale.payment_status === "pending") {
+        row.pending += Number(sale.gross_amount || 0);
+      }
+    });
+
+    finance.innerHTML = Object.entries(currencies).length
+      ? Object.entries(currencies).map(([currency, row]) => `
+          <div class="creator-analytics-currency">
+            <h4>${escapeHTML(currency)}</h4>
+            <p>Recorded sales: <strong>${money(row.sales, currency)}</strong></p>
+            <p>Confirmed sales: ${money(row.confirmed, currency)}</p>
+            <p>Pending payments: ${money(row.pending, currency)}</p>
+            <p>Your confirmed earnings: <strong>${money(row.earnings, currency)}</strong></p>
+            <p>Awaiting payout: ${money(row.pendingPayout, currency)}</p>
+            <p>Paid out: ${money(row.paidOut, currency)}</p>
+          </div>
+        `).join("")
+      : "<p>No sales have been recorded yet.</p>";
+
+    salesBody.innerHTML = sales.length
+      ? sales.slice(0, 10).map(sale => `
+          <tr>
+            <td>${escapeHTML(sale.resource_title || "Publication")}</td>
+            <td>${money(sale.gross_amount, sale.currency)}</td>
+            <td>${money(sale.creator_earning, sale.currency)}</td>
+            <td>${escapeHTML(sale.payment_status || "Unknown")}</td>
+            <td>${sale.created_at ? escapeHTML(new Date(sale.created_at).toLocaleDateString()) : "—"}</td>
+          </tr>
+        `).join("")
+      : '<tr><td colspan="5">No transactions recorded yet.</td></tr>';
+
+    message.textContent =
+      "Analytics updated. Publication and financial figures reflect recorded platform data.";
+  }
+
+  const refreshButton = $("refreshCreatorPerformance");
+  if (refreshButton && !refreshButton.dataset.initialized) {
+    refreshButton.dataset.initialized = "true";
+    refreshButton.addEventListener("click", refresh);
+  }
+
+  await refresh();
+}
+
 function setupCreatorCentre(account) {
   loadCreatorAnalytics(account);
   loadCreatorProfile(account);
+  loadCreatorPerformanceAnalytics(account);
   loadCreatorSettings(account);
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");

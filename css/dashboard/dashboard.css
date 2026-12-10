@@ -1346,3 +1346,108 @@ async function initialise() {
 @media(max-width:600px) {
   .creator-settings-panel { padding: 15px; }
 }
+
+
+/* SIMPO Creator Analytics */
+.creator-analytics-panel {
+  margin: 24px 0;
+  display: grid;
+  gap: 18px;
+}
+
+.creator-analytics-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.creator-analytics-heading h2 {
+  margin-bottom: 5px;
+}
+
+.creator-analytics-heading p {
+  opacity: .75;
+}
+
+.creator-analytics-heading button {
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.creator-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+}
+
+.creator-analytics-stat,
+.creator-analytics-card {
+  padding: 18px;
+  border: 1px solid var(--border-color, rgba(128,128,128,.25));
+  border-radius: 12px;
+  background: var(--card-background, transparent);
+  min-width: 0;
+}
+
+.creator-analytics-stat {
+  display: grid;
+  gap: 10px;
+}
+
+.creator-analytics-stat span {
+  font-size: .88rem;
+  opacity: .75;
+}
+
+.creator-analytics-stat strong {
+  font-size: 1.55rem;
+}
+
+.creator-analytics-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.creator-analytics-breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-color, rgba(128,128,128,.2));
+}
+
+.creator-analytics-currency {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-color, rgba(128,128,128,.2));
+}
+
+.creator-analytics-currency p {
+  margin: 8px 0;
+}
+
+.creator-analytics-table-wrap {
+  overflow-x: auto;
+}
+
+.creator-analytics-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 600px;
+}
+
+.creator-analytics-table-wrap th,
+.creator-analytics-table-wrap td {
+  padding: 11px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color, rgba(128,128,128,.2));
+}
+
+@media(max-width:700px) {
+  .creator-analytics-columns {
+    grid-template-columns: 1fr;
+  }
+}
