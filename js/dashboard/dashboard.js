@@ -1,0 +1,391 @@
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+
+  if (!window.supabase || !window.SIMPOAccess ||
+      !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    $("dashboardMessage").textContent =
+      "SIMPO could not initialise. Please try again later.";
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+
+  const centres = {
+    super_admin: {
+      title: "Super Admin Centre",
+      description: "Your platform ownership and oversight workspace.",
+      cards: [
+        ["Account directory", "View and manage the platform's account structure."],
+        ["Role governance", "Oversee administrator, creator and student access."],
+        ["Platform controls", "Central platform configuration and oversight."]
+      ]
+    },
+    admin: {
+      title: "Administrator Centre",
+      description: "Manage SIMPO operations and platform content.",
+      cards: [
+        ["Account management", "Manage and support platform accounts."],
+        ["Resource management", "Oversee educational resources and publishing."],
+        ["Curriculum management", "Manage subjects, topics and learning structure."]
+      ]
+    },
+    creator: {
+      title: "Creator Centre",
+      description: "Your workspace for creating and publishing learning content.",
+      cards: [
+        ["Creator workspace", "Manage your creator activities."],
+        ["My publications", "Prepare and manage your published content."],
+        ["Sales and earnings", "Creator commercial tools will be connected here."]
+      ]
+    },
+    student: {
+      title: "Student Centre",
+      description: "Your learning space on SIMPO.",
+      cards: [
+        ["Student Library", "Discover learning materials and resources."],
+        ["Digital Reader", "Your reading experience and learning materials."],
+        ["BookCheck", "Tools for checking and understanding books."],
+        ["Learning progress", "Track your learning journey."]
+      ]
+    }
+  };
+
+  const priority = [
+    "super_admin",
+    "admin",
+    "creator",
+    "student"
+  ];
+
+  function renderCentre(account) {
+    const primaryRole = priority.find(
+      role => account.roles.includes(role)
+    );
+
+    if (!primaryRole) {
+      throw new Error("No supported SIMPO centre is available.");
+    }
+
+    const centre = centres[primaryRole];
+
+    $("centreTitle").textContent = centre.title;
+    $("welcomeText").textContent =
+      `Welcome${account.profile.display_name
+        ? ", " + account.profile.display_name
+        : ""}. ${centre.description}`;
+
+    $("roleLabel").textContent =
+      "Account role: " + account.roles.join(", ");
+
+    const grid = $("workspaceGrid");
+    grid.replaceChildren();
+
+    centre.cards.forEach(([title, description]) => {
+      const card = document.createElement("article");
+      card.className = "workspace-card";
+
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+
+      const detail = document.createElement("p");
+      detail.textContent = description;
+
+      const status = document.createElement("span");
+      status.className = "card-status";
+      status.textContent = "Workspace module";
+
+      card.append(heading, detail, status);
+      grid.appendChild(card);
+    });
+  }
+
+
+  let accountSearchRequest = 0;
+
+  let selectedRoleAccount = null;
+
+function selectAccountForRoles(account) {
+  selectedRoleAccount = account;
+  $("roleTargetUser").value = account.user_id;
+
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  $("selectedAccountDetails").textContent =
+    (account.display_name || account.username || account.email || "Selected account") +
+    " | Current roles: " + (roles.length ? roles.join(", ") : "None");
+
+  $("roleGovernanceMessage").textContent =
+    "Account selected. Review its current roles before making changes.";
+
+  $("roleGovernance").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function renderAccountRows(accounts) {
+  const body = $("accountTableBody");
+  body.replaceChildren();
+
+  if (!accounts || accounts.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.textContent = "No accounts found.";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+
+  accounts.forEach(account => {
+    const row = document.createElement("tr");
+
+    const values = [
+      account.display_name || account.username || "Unnamed account",
+      account.email || "Not available",
+      Array.isArray(account.roles) ? account.roles.join(", ") : "",
+      account.account_status || "Unknown",
+      account.created_at ? new Date(account.created_at).toLocaleDateString() : "Unknown"
+    ];
+
+    values.forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = String(value);
+      row.appendChild(cell);
+    });
+
+    const actionCell = document.createElement("td");
+    const selectButton = document.createElement("button");
+    selectButton.type = "button";
+    selectButton.textContent = "Select";
+    selectButton.addEventListener("click", () => selectAccountForRoles(account));
+    actionCell.appendChild(selectButton);
+    row.appendChild(actionCell);
+
+    body.appendChild(row);
+  });
+}
+
+async function loadAccountDirectory(search = "") {
+  const message = $("accountDirectoryMessage");
+  const body = $("accountTableBody");
+  const requestId = ++accountSearchRequest;
+
+  message.textContent = "Loading accounts...";
+
+  try {
+    const { data, error } = await client.rpc(
+      "simpo_admin_list_users",
+      {
+        p_search: search.trim() || null,
+        p_limit: 100
+      }
+    );
+
+    if (requestId !== accountSearchRequest) return;
+    if (error) throw error;
+
+    const accounts = data || [];
+
+    if (selectedRoleAccount) {
+      const updatedAccount = accounts.find(
+        account => account.user_id === selectedRoleAccount.user_id
+      );
+
+      if (updatedAccount) {
+        selectedRoleAccount = updatedAccount;
+
+        const roles = Array.isArray(updatedAccount.roles)
+          ? updatedAccount.roles
+          : [];
+
+        $("selectedAccountDetails").textContent =
+          (updatedAccount.display_name ||
+           updatedAccount.username ||
+           updatedAccount.email ||
+           "Selected account") +
+          " | Current roles: " +
+          (roles.length ? roles.join(", ") : "None");
+      }
+    }
+
+    renderAccountRows(accounts);
+    message.textContent = `${accounts.length} account(s) retrieved.`;
+  } catch (error) {
+    if (requestId !== accountSearchRequest) return;
+
+    message.textContent =
+      error.message || "Unable to load the account directory.";
+
+    body.replaceChildren();
+  }
+}
+  $("accountSearchForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    await loadAccountDirectory($("accountSearch").value);
+  });
+
+  $("refreshAccounts").addEventListener("click", () => {
+    loadAccountDirectory($("accountSearch").value);
+  });
+
+  function setupAccountDirectory(account) {
+    const section = $("accountDirectory");
+    const roles = Array.isArray(account.roles) ? account.roles : [];
+
+    const isPlatformAdmin =
+      roles.includes("super_admin") || roles.includes("admin");
+
+    section.hidden = !isPlatformAdmin;
+
+    if (isPlatformAdmin) {
+      loadAccountDirectory();
+    }
+  }
+
+  
+let roleGovernanceAccount = null;
+
+async function changeAccountRole(action) {
+  const message = $("roleGovernanceMessage");
+  const assignButton = $("assignRoleButton");
+  const revokeButton = $("revokeRoleButton");
+  const targetId = $("roleTargetUser").value.trim();
+  const role = $("roleSelection").value;
+
+  if (!selectedRoleAccount || selectedRoleAccount.user_id !== targetId) {
+    message.textContent = "Select an account from the Account Directory first.";
+    return;
+  }
+
+  const currentRoles = Array.isArray(selectedRoleAccount.roles)
+    ? selectedRoleAccount.roles
+    : [];
+
+  if (action === "assign" && currentRoles.includes(role)) {
+    message.textContent = "This account already has that role.";
+    return;
+  }
+
+  if (action === "revoke" && !currentRoles.includes(role)) {
+    message.textContent = "This account does not have that role.";
+    return;
+  }
+
+  const isSuperAdmin = roleGovernanceAccount.roles.includes("super_admin");
+  const isPlatformAdmin = isSuperAdmin || roleGovernanceAccount.roles.includes("admin");
+
+  if (!isPlatformAdmin) {
+    message.textContent = "Not authorised to manage roles.";
+    return;
+  }
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+    message.textContent = "Enter a valid account UUID.";
+    return;
+  }
+
+  if ((role === "super_admin" || role === "admin") && !isSuperAdmin) {
+    message.textContent = "Only a Super Admin can manage privileged roles.";
+    return;
+  }
+
+  if (action === "revoke" && role === "super_admin") {
+    message.textContent = "Super Admin access cannot be revoked here.";
+    return;
+  }
+
+  if (action === "revoke" && targetId === roleGovernanceAccount.user.id) {
+    message.textContent = "You cannot revoke your own role here.";
+    return;
+  }
+
+  assignButton.disabled = true;
+  revokeButton.disabled = true;
+  message.textContent = action === "assign" ? "Assigning role..." : "Revoking role...";
+
+  try {
+    const functionName = action === "assign"
+      ? "simpo_assign_role"
+      : "simpo_revoke_role";
+
+    const { data, error } = await client.rpc(functionName, {
+      p_user_id: targetId,
+      p_role: role
+    });
+
+    if (error) throw error;
+    if (data !== true) throw new Error("Database did not confirm the change.");
+
+    message.textContent = "Role " +
+      (action === "assign" ? "assigned" : "revoked") + " successfully.";
+
+    loadAccountDirectory($("accountSearch").value);
+  } catch (error) {
+    message.textContent = error.message || "Role change failed.";
+  } finally {
+    assignButton.disabled = false;
+    revokeButton.disabled = false;
+  }
+}
+
+function setupRoleGovernance(account) {
+  roleGovernanceAccount = account;
+
+  const isPlatformAdmin =
+    account.roles.includes("super_admin") ||
+    account.roles.includes("admin");
+
+  $("roleGovernance").hidden = !isPlatformAdmin;
+
+  $("assignRoleButton").addEventListener("click", () =>
+    changeAccountRole("assign")
+  );
+
+  $("revokeRoleButton").addEventListener("click", () =>
+    changeAccountRole("revoke")
+  );
+}
+
+async function initialise() {
+    const message = $("dashboardMessage");
+
+    try {
+      const result = await window.SIMPOAccess.requireRole(
+        client,
+        window.SIMPOAccess.ACTIVE_ROLES
+      );
+
+      if (!result.authorized || !result.account) {
+        message.textContent =
+          "You do not have permission to access this workspace.";
+        return;
+      }
+
+      renderCentre(result.account);
+      setupAccountDirectory(result.account);
+      setupRoleGovernance(result.account);
+      message.textContent = "";
+    } catch (error) {
+      message.textContent =
+        error.message || "Unable to load your SIMPO workspace.";
+    }
+  }
+
+  $("signOutButton").addEventListener("click", async () => {
+    $("signOutButton").disabled = true;
+
+    const { error } = await client.auth.signOut();
+
+    if (error) {
+      $("dashboardMessage").textContent = error.message;
+      $("signOutButton").disabled = false;
+      return;
+    }
+
+    window.location.replace("auth.html");
+  });
+
+  initialise();
+})();
