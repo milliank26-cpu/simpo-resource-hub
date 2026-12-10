@@ -553,3 +553,184 @@ button, a {
   cursor: wait;
 }
 
+
+/* =========================================
+   SIMPO SUPER ADMIN CENTRE
+   ========================================= */
+
+#platformOverview,
+#publishingOversight,
+#platformSettings,
+#platformActivity,
+#accountDirectory,
+#roleGovernance {
+  width: 100%;
+  margin-bottom: 26px;
+}
+
+.overview-heading,
+.publishing-heading,
+.settings-heading,
+.activity-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.overview-card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #293247;
+  border-radius: 13px;
+  background: #151d2d;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overview-card span {
+  color: #aeb8ca;
+  font-size: .88rem;
+}
+
+.overview-card strong {
+  color: #f4f6fb;
+  font-size: 1.9rem;
+}
+
+#platformOverview button,
+#publishingOversight button,
+#platformSettings button,
+#platformActivity button {
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: #5268ed;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#platformOverview button:disabled,
+#publishingOversight button:disabled,
+#platformSettings button:disabled,
+#platformActivity button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+#publishingOversight select,
+#publishingOversight input,
+#publishingOversight textarea,
+#platformSettings input,
+#platformSettings textarea,
+#platformSettings select {
+  max-width: 100%;
+  padding: 11px 13px;
+  border: 1px solid #343b50;
+  border-radius: 9px;
+  background: #111827;
+  color: #f4f6fb;
+}
+
+#publishingOversight article,
+#publishingOversight .content-card,
+#platformActivity article,
+#platformActivity .activity-item {
+  padding: 17px;
+  margin: 12px 0;
+  border: 1px solid #293247;
+  border-radius: 12px;
+  background: #151d2d;
+}
+
+#platformSettings label,
+#roleGovernance label {
+  display: block;
+  margin: 14px 0 7px;
+  color: #cbd5e1;
+}
+
+#platformSettings input,
+#platformSettings textarea {
+  width: 100%;
+}
+
+#platformSettings input[type="checkbox"] {
+  width: auto;
+  margin-right: 9px;
+  accent-color: #6478ff;
+}
+
+#platformSettings form,
+#roleGovernance form {
+  max-width: 720px;
+}
+
+#overviewMessage,
+#publishingOversightMessage,
+#platformSettingsMessage,
+#platformActivityMessage,
+#accountDirectoryMessage,
+#roleGovernanceMessage {
+  margin: 12px 0;
+  color: #aebcfb;
+}
+
+.account-table td button + button {
+  margin-left: 8px;
+  padding: 9px 12px;
+  border: 1px solid #5268ed;
+  border-radius: 8px;
+  background: transparent;
+  color: #aebcfb;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .overview-grid {
+    gap: 10px;
+  }
+
+  .overview-card {
+    padding: 14px;
+  }
+
+  .overview-card strong {
+    font-size: 1.5rem;
+  }
+
+  .overview-card span {
+    font-size: .8rem;
+  }
+
+  .overview-heading,
+  .publishing-heading,
+  .settings-heading,
+  .activity-heading {
+    align-items: flex-start;
+  }
+
+  #publishingOversight button,
+  #platformSettings button {
+    max-width: 100%;
+  }
+}
+
