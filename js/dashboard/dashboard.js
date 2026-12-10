@@ -652,6 +652,57 @@ async function loadCreatorProfile(account) {
     $("creatorProfilePublic").checked = data?.is_public !== false;
   }
 
+  // Public creator profile link
+  let publicLink = $("creatorPublicProfileLink");
+
+  if (!publicLink) {
+    publicLink = document.createElement("div");
+    publicLink.id = "creatorPublicProfileLink";
+    publicLink.style.cssText =
+      "margin:16px 0;padding:14px;border:1px solid #64d6b0;border-radius:10px;";
+    form.appendChild(publicLink);
+  }
+
+  const updatePublicLink = () => {
+    const currentSlug = $("creatorProfileSlug")?.value.trim().toLowerCase();
+    publicLink.replaceChildren();
+
+    if (!currentSlug) {
+      publicLink.textContent = "Add a profile slug to generate your public page link.";
+      return;
+    }
+
+    const url = new URL("creator.html", window.location.href);
+    url.searchParams.set("slug", currentSlug);
+
+    const heading = document.createElement("strong");
+    heading.textContent = "Your public SIMPO profile";
+
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.textContent = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.style.cssText = "display:block;overflow-wrap:anywhere;margin:8px 0;";
+
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy profile link";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(url.href);
+        copy.textContent = "Link copied!";
+      } catch {
+        copy.textContent = "Copy unavailable — select the link above.";
+      }
+    });
+
+    publicLink.append(heading, link, copy);
+  };
+
+  $("creatorProfileSlug")?.addEventListener("input", updatePublicLink);
+  updatePublicLink();
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
 
