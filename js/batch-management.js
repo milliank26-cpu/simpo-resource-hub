@@ -2,11 +2,11 @@
   "use strict";
 
   function start() {
-    if (!window.supabase || !window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) return;
+    if (!window.supabase || typeof SUPABASE_URL === "undefined" || typeof SUPABASE_ANON_KEY === "undefined") return;
 
     const client = window.supabase.createClient(
-      window.SUPABASE_URL,
-      window.SUPABASE_ANON_KEY
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
     );
 
     const centre = document.getElementById("creatorCentre");
@@ -23,6 +23,9 @@
         </div>
 
         <div id="simpoBulkDraftList">Loading your drafts...</div>
+        <button type="button" id="simpoBulkPublish">Publish selected drafts</button>
+        <p id="simpoBulkPublishMessage" role="status"></p>
+
 
         <div class="simpo-bulk-fields">
           <h3>Apply details to selected drafts</h3>
@@ -94,7 +97,7 @@
 
       const { data, error } = await client
         .from("simpo_content_items")
-        .select("id,title,description,category,level,subject,author,publisher,storage_path,created_at")
+        .select("*")
         .eq("creator_user_id", user.id)
         .eq("status", "draft")
         .order("created_at", { ascending: false });
@@ -189,6 +192,98 @@
 
       message.textContent = `${succeeded} draft(s) updated.` +
         (failures.length ? ` ${failures.length} failed: ${failures[0]}` : "");
+
+      await loadDrafts();
+    });
+
+
+    document.getElementById("simpoBulkPublish").addEventListener("click", async () => {
+      const ids = selectedIds();
+      const publishMessage = document.getElementById("simpoBulkPublishMessage");
+
+      if (!ids.length) {
+        publishMessage.textContent = "Select at least one draft.";
+        return;
+      }
+
+      const selected = drafts.filter(draft => ids.includes(draft.id));
+      const ready = selected.filter(draft =>
+        draft.title?.trim() &&
+        draft.category?.trim() &&
+        draft.level?.trim() &&
+        draft.storage_path
+      );
+      const skipped = selected.length - ready.length;
+
+      if (!ready.length) {
+        publishMessage.textContent =
+          "No selected drafts are ready. Each needs a title, category, education level and uploaded file.";
+        return;
+      }
+
+      const { data: sessionData, error: sessionError } = await client.auth.getSession();
+      const user = sessionData?.session?.user;
+
+      if (sessionError || !user) {
+        publishMessage.textContent = "Please sign in again before publishing.";
+        return;
+      }
+
+      const button = document.getElementById("simpoBulkPublish");
+      button.disabled = true;
+      let published = 0;
+      const failures = [];
+
+      publishMessage.textContent =
+        `Publishing ${ready.length} draft(s). ${skipped} incomplete draft(s) will be skipped.`;
+
+      for (const draft of ready) {
+        const resource = {
+          title: draft.title,
+          category: draft.category,
+          subject: draft.subject || null,
+          description: draft.description || "",
+          file_url: draft.storage_path,
+          file_size: draft.file_size || null,
+          level: draft.level,
+          author: draft.author || null,
+          doi: draft.doi || null,
+          content_type: draft.content_type || "resource",
+          content_format: draft.content_format || "resource",
+          cover_url: draft.cover_url || null,
+          education_level: draft.education_level || null,
+          class_grade: draft.class_grade || null,
+          resource_type: draft.resource_type || null,
+          topic: draft.topic || null,
+          subtopic: draft.subtopic || null,
+          concept: draft.concept || null,
+          publisher: draft.publisher || null,
+          copyright_owner: draft.copyright_owner || null,
+          isbn: draft.isbn || null,
+          edition: draft.edition || null,
+          price: draft.price ?? 0,
+          currency: draft.currency || "UGX",
+          is_free: draft.is_free ?? true,
+          simpo_content_item_id: draft.id
+        };
+
+        const { error } = await client
+          .from("resources")
+          .insert(resource);
+
+        if (error) {
+          failures.push(`${draft.title}: ${error.message}`);
+        } else {
+          published++;
+        }
+      }
+
+      button.disabled = false;
+
+      publishMessage.textContent =
+        `${published} published successfully. ${skipped} skipped as incomplete. ` +
+        `${failures.length} failed.` +
+        (failures.length ? ` First error: ${failures[0]}` : "");
 
       await loadDrafts();
     });
