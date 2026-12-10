@@ -1252,3 +1252,51 @@ async function initialise() {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* Creator account settings */
+.creator-account-settings {
+  margin-top: 28px;
+  padding: 22px;
+  border: 1px solid var(--border-color, #333);
+  border-radius: 14px;
+}
+
+.creator-account-settings h4 {
+  margin: 22px 0 12px;
+}
+
+.creator-account-settings h4:first-child {
+  margin-top: 0;
+}
+
+.creator-account-settings form > label:not(.creator-setting-option) {
+  display: block;
+  margin: 14px 0 6px;
+}
+
+.creator-account-settings input:not([type="checkbox"]),
+.creator-account-settings select {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  padding: 11px;
+  margin-bottom: 12px;
+}
+
+.creator-setting-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.creator-security-settings {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color, #333);
+}
+
+.creator-account-settings button {
+  margin-top: 12px;
+}

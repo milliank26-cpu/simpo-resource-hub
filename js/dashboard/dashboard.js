@@ -905,9 +905,116 @@ async function loadCreatorAnalytics(account) {
   await refresh();
 }
 
+async function loadCreatorSettings(account) {
+  const form = $("creatorSettingsForm");
+  if (!form) return;
+
+  const message = $("creatorSettingsMessage");
+  const userId = account?.user?.id || account?.id;
+
+  if (!userId) {
+    if (message) message.textContent = "Creator account information unavailable.";
+    return;
+  }
+
+  const { data, error } = await client
+    .from("simpo_creator_settings")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) {
+    if (message) message.textContent = error.message;
+    return;
+  }
+
+  const settings = data || {};
+
+  $("creatorEmailNotifications").checked = settings.email_notifications ?? true;
+  $("creatorSalesNotifications").checked = settings.sales_notifications ?? true;
+  $("creatorPublicationNotifications").checked = settings.publication_notifications ?? true;
+  $("creatorPlatformAnnouncements").checked = settings.platform_announcements ?? true;
+  $("creatorPreferredLanguage").value = settings.preferred_language || "en";
+  $("creatorTimezone").value = settings.timezone || "Africa/Kampala";
+
+  if (form.dataset.bound === "true") return;
+  form.dataset.bound = "true";
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const button = $("saveCreatorSettings");
+    button.disabled = true;
+    message.textContent = "Saving settings...";
+
+    const values = {
+      user_id: userId,
+      email_notifications: $("creatorEmailNotifications").checked,
+      sales_notifications: $("creatorSalesNotifications").checked,
+      publication_notifications: $("creatorPublicationNotifications").checked,
+      platform_announcements: $("creatorPlatformAnnouncements").checked,
+      preferred_language: $("creatorPreferredLanguage").value,
+      timezone: $("creatorTimezone").value.trim() || "Africa/Kampala"
+    };
+
+    try {
+      const { error: saveError } = await client
+        .from("simpo_creator_settings")
+        .upsert(values, { onConflict: "user_id" });
+
+      if (saveError) throw saveError;
+      message.textContent = "Account settings saved successfully.";
+    } catch (error) {
+      message.textContent = "Unable to save settings: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const resetButton = $("creatorPasswordReset");
+
+  if (resetButton && resetButton.dataset.bound !== "true") {
+    resetButton.dataset.bound = "true";
+
+    resetButton.addEventListener("click", async () => {
+      const securityMessage = $("creatorSecurityMessage");
+      resetButton.disabled = true;
+      securityMessage.textContent = "Requesting password reset...";
+
+      try {
+        let email = account?.user?.email || account?.email;
+
+        if (!email) {
+          const { data, error } = await client.auth.getUser();
+          if (error) throw error;
+          email = data?.user?.email;
+        }
+
+        if (!email) throw new Error("Registered email address unavailable.");
+
+        const redirectTo = new URL("auth.html", window.location.href).toString();
+
+        const { error } = await client.auth.resetPasswordForEmail(
+          email, { redirectTo }
+        );
+
+        if (error) throw error;
+
+        securityMessage.textContent =
+          "If the address is registered, a password reset link will be sent.";
+      } catch (error) {
+        securityMessage.textContent = "Unable to request reset: " + error.message;
+      } finally {
+        resetButton.disabled = false;
+      }
+    });
+  }
+}
+
 function setupCreatorCentre(account) {
   loadCreatorAnalytics(account);
   loadCreatorProfile(account);
+  loadCreatorSettings(account);
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
 

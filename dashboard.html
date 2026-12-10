@@ -84,7 +84,106 @@
     </article>
   </div>
 
-  <section id="creatorPublications" class="creator-publications">
+  <section id="creatorProfile" class="creator-profile">
+  <div class="creator-publications-heading">
+    <div>
+      <h3>My Creator Profile</h3>
+      <p>Manage your public publishing identity.</p>
+    </div>
+  </div>
+
+  <form id="creatorProfileForm">
+    <label for="creatorDisplayName">Display Name</label>
+    <input id="creatorDisplayName" maxlength="120" required>
+
+    <label for="creatorBio">Biography</label>
+    <textarea id="creatorBio" rows="5" maxlength="2000"
+      placeholder="Introduce yourself and your work."></textarea>
+
+    <label for="creatorOrganisation">Organisation / Publisher</label>
+    <input id="creatorOrganisation" maxlength="160">
+
+    <label for="creatorExpertise">Areas of Expertise</label>
+    <input id="creatorExpertise"
+      placeholder="Mathematics, Physics, Literature">
+
+    <label for="creatorWebsite">Website</label>
+    <input id="creatorWebsite" type="url" placeholder="https://">
+
+    <label for="creatorProfileSlug">Public Profile URL Name</label>
+    <input id="creatorProfileSlug" maxlength="60"
+      pattern="[a-z0-9-]+" placeholder="your-name">
+
+    <label for="creatorAvatar">Profile Image URL</label>
+    <input id="creatorAvatar" type="url" placeholder="https://">
+
+    <label>
+      <input type="checkbox" id="creatorProfilePublic" checked>
+      Make my profile public
+    </label>
+
+    <button type="submit" id="saveCreatorProfile">Save Profile</button>
+    <p id="creatorProfileMessage" role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<section id="creatorAccountSettings" class="creator-account-settings">
+  <div class="creator-section-heading">
+    <div>
+      <h3>Account Settings</h3>
+      <p>Manage your creator account preferences and notifications.</p>
+    </div>
+  </div>
+
+  <form id="creatorSettingsForm">
+    <h4>Notifications</h4>
+
+    <label class="creator-setting-option">
+      <input type="checkbox" id="creatorEmailNotifications">
+      Receive email notifications
+    </label>
+    <label class="creator-setting-option">
+      <input type="checkbox" id="creatorSalesNotifications">
+      Sales and earnings notifications
+    </label>
+    <label class="creator-setting-option">
+      <input type="checkbox" id="creatorPublicationNotifications">
+      Publication and review updates
+    </label>
+    <label class="creator-setting-option">
+      <input type="checkbox" id="creatorPlatformAnnouncements">
+      SIMPO announcements
+    </label>
+
+    <h4>Preferences</h4>
+    <label for="creatorPreferredLanguage">Preferred Language</label>
+    <select id="creatorPreferredLanguage">
+      <option value="en">English</option>
+    </select>
+
+    <label for="creatorTimezone">Timezone</label>
+    <input id="creatorTimezone" maxlength="80"
+      placeholder="Africa/Kampala">
+
+    <button type="submit" id="saveCreatorSettings">
+      Save Account Settings
+    </button>
+    <p id="creatorSettingsMessage" role="status"
+       aria-live="polite"></p>
+  </form>
+
+  <div class="creator-security-settings">
+    <h4>Account Security</h4>
+    <p>Request a password reset link sent to your registered email address.</p>
+    <button type="button" id="creatorPasswordReset">
+      Send Password Reset Link
+    </button>
+    <p id="creatorSecurityMessage" role="status"
+       aria-live="polite"></p>
+  </div>
+</section>
+
+<section id="creatorPublications" class="creator-publications">
     <div class="creator-publications-heading">
       <div>
         <h3>My Publications</h3>
