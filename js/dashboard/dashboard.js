@@ -301,6 +301,78 @@ function setupSuperAdminNavigation(account) {
 }
 
 
+
+async function loadCreatorPublications(account) {
+  const body = $("creatorPublicationsBody");
+  const message = $("creatorPublicationsMessage");
+  const button = $("refreshCreatorPublications");
+
+  if (!account || !account.user_id) {
+    message.textContent = "Creator account information is unavailable.";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "Loading your publications...";
+  body.replaceChildren();
+
+  try {
+    const { data, error } = await client
+      .from("simpo_content_items")
+      .select("id,title,description,content_type,status,created_at")
+      .eq("creator_user_id", account.user_id)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.textContent = "You have no registered publications yet.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      message.textContent = "Your publication workspace is ready.";
+      return;
+    }
+
+    data.forEach(item => {
+      const row = document.createElement("tr");
+
+      const title = document.createElement("td");
+      title.textContent = item.title || "Untitled publication";
+
+      const type = document.createElement("td");
+      type.textContent = item.content_type || "Resource";
+
+      const status = document.createElement("td");
+      status.textContent = (item.status || "unknown")
+        .replaceAll("_", " ");
+
+      const date = document.createElement("td");
+      date.textContent = item.created_at
+        ? new Date(item.created_at).toLocaleDateString()
+        : "—";
+
+      row.append(title, type, status, date);
+      body.appendChild(row);
+    });
+
+    message.textContent = `${data.length} publication(s) found.`;
+  } catch (error) {
+    message.textContent =
+      error.message || "Unable to load your publications.";
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = "Publications could not be loaded.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function setupCreatorCentre(account) {
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
@@ -309,6 +381,11 @@ function setupCreatorCentre(account) {
   $("creatorCentre").hidden = !isCreator;
 
   if (!isCreator) return;
+
+  loadCreatorPublications(account);
+  $("refreshCreatorPublications").addEventListener("click", () =>
+    loadCreatorPublications(account)
+  );
 
   $("creatorNavigation").querySelectorAll('a[href^="#"]').forEach(link => {
     link.addEventListener("click", event => {

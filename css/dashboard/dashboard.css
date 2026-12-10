@@ -1090,3 +1090,80 @@ async function initialise() {
   }
 }
 
+
+
+/* Creator Publications */
+.creator-publications {
+  margin-top: 25px;
+  padding: 20px;
+  border: 1px solid #293247;
+  border-radius: 14px;
+  background: #151d2d;
+}
+
+.creator-publications-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.creator-publications-heading h3 {
+  margin: 0 0 7px;
+  color: #f4f6fb;
+}
+
+.creator-publications-heading p {
+  margin: 0;
+  color: #aeb8ca;
+}
+
+.creator-publications-heading button {
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 8px;
+  background: #5268ed;
+  color: white;
+  cursor: pointer;
+}
+
+.creator-publications-heading button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+.creator-publications-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 15px;
+}
+
+.creator-publications-table {
+  width: 100%;
+  min-width: 550px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.creator-publications-table th,
+.creator-publications-table td {
+  padding: 13px;
+  border-bottom: 1px solid #293247;
+  color: #e2e7f1;
+}
+
+.creator-publications-table th {
+  color: #aebcfb;
+  background: #111827;
+}
+
+.creator-publications-table tr:last-child td {
+  border-bottom: 0;
+}
+
+#creatorPublicationsMessage {
+  color: #aebcfb;
+  margin: 15px 0;
+}
+

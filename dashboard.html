@@ -84,6 +84,38 @@
     </article>
   </div>
 
+  <section id="creatorPublications" class="creator-publications">
+    <div class="creator-publications-heading">
+      <div>
+        <h3>My Publications</h3>
+        <p>Resources registered under your creator account.</p>
+      </div>
+      <button type="button" id="refreshCreatorPublications">
+        Refresh
+      </button>
+    </div>
+
+    <p id="creatorPublicationsMessage" role="status" aria-live="polite">
+      Loading your publications...
+    </p>
+
+    <div class="creator-publications-table-wrap">
+      <table class="creator-publications-table">
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Date added</th>
+          </tr>
+        </thead>
+        <tbody id="creatorPublicationsBody">
+          <tr><td colspan="4">Loading publications...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <div class="creator-guidance">
     <h3>Your Creator Workspace</h3>
     <p>
