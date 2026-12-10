@@ -16,7 +16,154 @@
       Simpo Resource Hub | Free Ugandan Educational Resources & UNEB Materials
     </title>
     <link rel="stylesheet" href="css/style.css" />
-  </head>
+  
+    <style id="simpo-batch-upload-styles">
+      .simpo-batch-panel {
+        margin-top:24px;
+        padding:20px;
+        border:1px solid #d9e2ec;
+        border-radius:14px;
+        background:#f8fafc;
+        color:#172033;
+      }
+      .simpo-batch-panel>p,.simpo-batch-note {
+        color:#64748b;
+        font-size:.9rem;
+        line-height:1.5;
+      }
+      .simpo-batch-defaults {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+        gap:12px;
+        margin-top:16px;
+      }
+      .simpo-batch-defaults .form-group {margin:0}
+      .simpo-batch-dropzone {
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        gap:8px;
+        margin-top:16px;
+        padding:24px 14px;
+        border:2px dashed #94a3b8;
+        border-radius:12px;
+        background:#fff;
+        text-align:center;
+        cursor:pointer;
+      }
+      .simpo-batch-dropzone.is-dragging {
+        border-color:#2563eb;
+        background:#eff6ff;
+      }
+      .simpo-batch-dropzone input {
+        position:absolute;
+        width:1px;
+        height:1px;
+        opacity:0;
+        pointer-events:none;
+      }
+      .simpo-batch-drop-icon {font-size:1.8rem;color:#2563eb}
+      .simpo-batch-dropzone span:last-of-type {
+        font-size:.82rem;
+        color:#64748b;
+      }
+      .simpo-batch-actions {
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:12px;
+        flex-wrap:wrap;
+        margin-top:14px;
+      }
+      .simpo-batch-actions button,.simpo-queue-button {
+        border:0;
+        border-radius:8px;
+        padding:10px 14px;
+        background:#1d4ed8;
+        color:#fff;
+        font-weight:600;
+        cursor:pointer;
+      }
+      .simpo-batch-actions button:disabled {
+        opacity:.45;
+        cursor:not-allowed;
+      }
+      .simpo-batch-progress {margin-top:14px}
+      .simpo-batch-progress-track {
+        height:9px;
+        overflow:hidden;
+        border-radius:99px;
+        background:#e2e8f0;
+      }
+      .simpo-batch-progress-track span {
+        display:block;
+        width:0;
+        height:100%;
+        background:#2563eb;
+        transition:width .2s;
+      }
+      .simpo-batch-progress p {
+        margin:7px 0 0;
+        font-size:.85rem;
+        color:#475569;
+      }
+      .simpo-batch-queue {
+        display:grid;
+        gap:8px;
+        margin:14px 0;
+        padding:0;
+        list-style:none;
+      }
+      .simpo-batch-item {
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:12px;
+        padding:11px 12px;
+        border:1px solid #e2e8f0;
+        border-radius:9px;
+        background:#fff;
+      }
+      .simpo-batch-file {min-width:0}
+      .simpo-batch-file strong {
+        display:block;
+        overflow-wrap:anywhere;
+        font-size:.9rem;
+      }
+      .simpo-batch-file small {color:#64748b}
+      .simpo-batch-item-actions {
+        display:flex;
+        align-items:center;
+        gap:7px;
+        flex-shrink:0;
+      }
+      .simpo-queue-button {
+        padding:6px 9px;
+        font-size:.78rem;
+      }
+      .simpo-queue-button.secondary {background:#475569}
+      .simpo-queue-status {
+        font-size:.8rem;
+        font-weight:600;
+        white-space:nowrap;
+      }
+      .simpo-queue-status.saved {color:#15803d}
+      .simpo-queue-status.failed {color:#b91c1c}
+      .simpo-queue-status.uploading {color:#1d4ed8}
+      @media(max-width:560px) {
+        .simpo-batch-panel {padding:14px}
+        .simpo-batch-item {
+          align-items:flex-start;
+          flex-direction:column;
+        }
+        .simpo-batch-item-actions {
+          width:100%;
+          justify-content:space-between;
+        }
+      }
+    </style>
+    
+</head>
   <!-- Google tag (gtag.js) -->
   <script
     async
@@ -397,6 +544,81 @@
               </button>
             </form>
             <div id="uploadStatus" class="status"></div>
+<div id="simpoBatchUpload" class="simpo-batch-panel">
+      <h3>Batch Publishing</h3>
+      <p>Select several files. Each successful upload is saved as a separate draft.</p>
+
+      <div class="simpo-batch-defaults">
+        <div class="form-group">
+          <label for="batchContentType">Publication type</label>
+          <select id="batchContentType">
+            <option value="resource">Learning Resource</option>
+            <option value="book">Book</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="batchSubject">Default subject (optional)</label>
+          <select id="batchSubject">
+            <option value="">Choose later</option>
+            <option>History</option>
+            <option>Physics</option>
+            <option>Mathematics</option>
+            <option>Agriculture</option>
+            <option>Economics</option>
+            <option>Sub ICT</option>
+            <option>Biology</option>
+            <option>Chemistry</option>
+            <option>Geography</option>
+            <option>Art and Design</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="batchLevel">Default academic level (optional)</label>
+          <select id="batchLevel">
+            <option value="">Choose later</option>
+            <option>O-Level</option>
+            <option>S.1</option>
+            <option>S.2</option>
+            <option>S.3</option>
+            <option>S.4</option>
+            <option>A-Level</option>
+            <option>S.5</option>
+            <option>S.6</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="simpo-batch-dropzone" id="batchDropzone" for="batchFileInput">
+        <span class="simpo-batch-drop-icon">＋</span>
+        <strong>Choose multiple files or drop them here</strong>
+        <span>PDF, EPUB, DOC, DOCX, XLS, XLSX, CSV or TXT · maximum 15MB each</span>
+        <input id="batchFileInput" type="file" multiple
+          accept=".pdf,.epub,.doc,.docx,.xls,.xlsx,.csv,.txt">
+      </label>
+
+      <div class="simpo-batch-actions">
+        <span id="batchQueueSummary" aria-live="polite">No files selected.</span>
+        <button type="button" id="batchUploadButton" disabled>
+          Upload files as drafts
+        </button>
+      </div>
+
+      <div id="batchProgress" class="simpo-batch-progress" hidden>
+        <div class="simpo-batch-progress-track">
+          <span id="batchProgressBar"></span>
+        </div>
+        <p id="batchProgressText" aria-live="polite"></p>
+      </div>
+
+      <ul id="batchQueueList" class="simpo-batch-queue" aria-live="polite"></ul>
+
+      <p class="simpo-batch-note">
+        Uploaded files remain drafts until you complete their details and publish them.
+        Failed files can be retried individually.
+      </p>
+    </div>
           </div>
         </section>
 
@@ -439,6 +661,7 @@
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <script src="js/browse.js"></script>
     <script src="js/upload.js"></script>
+    <script src="js/batch-upload.js"></script>
     <a
       href="https://chat.whatsapp.com/Li1YCEzHK1vBudyqkVBXuE?s=cl&p=a&ilr=4"
       class="whatsapp-fab"

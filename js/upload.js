@@ -61,6 +61,7 @@ fileInput?.addEventListener("change", () => {
     if (promptText) promptText.textContent = "Change selected file";
   } else {
     if (fileNameDisplay) fileNameDisplay.style.display = "none";
+    if (fileInput) fileInput.required = true;
     if (promptText) {
       promptText.textContent = "Click to select file from device";
     }
@@ -143,7 +144,10 @@ async function loadSelectedDraft() {
     priceInput.value = data.price;
   }
 
-  setUploadStatus("Draft loaded. Complete its details and choose a manuscript.");
+  if (fileInput) fileInput.required = !data.storage_path;
+  setUploadStatus(data.storage_path
+    ? "Draft loaded. Complete its details. The uploaded manuscript is already attached."
+    : "Draft loaded. Complete its details and choose a manuscript.");
 }
 
 loadSelectedDraft().catch(error => {
@@ -208,28 +212,23 @@ uploadForm?.addEventListener("submit", async event => {
     return;
   }
 
-  if (!file) {
+  if (!file && !selectedDraft?.storage_path) {
     setUploadStatus("Please select a manuscript to upload.", "status error");
     return;
   }
 
-  const allowed = [
-    "pdf", "epub", "doc", "docx",
-    "xls", "xlsx", "csv", "txt"
-  ];
+  const allowed = ["pdf", "epub", "doc", "docx", "xls", "xlsx", "csv", "txt"];
+  const extension = file
+    ? getExtension(file.name)
+    : (selectedDraft?.content_format || "PDF").toLowerCase();
 
-  const extension = getExtension(file.name);
-
-  if (!allowed.includes(extension)) {
+  if (file && !allowed.includes(extension)) {
     setUploadStatus("Unsupported manuscript format.", "status error");
     return;
   }
 
-  if (file.size > 15 * 1024 * 1024) {
-    setUploadStatus(
-      "Manuscript too large. Maximum size is 15MB.",
-      "status error"
-    );
+  if (file && file.size > 15 * 1024 * 1024) {
+    setUploadStatus("Manuscript too large. Maximum size is 15MB.", "status error");
     return;
   }
 
@@ -292,15 +291,16 @@ uploadForm?.addEventListener("submit", async event => {
       }
     }
 
-    setUploadStatus("Uploading manuscript...");
+    let manuscriptUrl = selectedDraft?.storage_path || null;
+    let manuscriptSize = selectedDraft?.file_size || 0;
 
-    const manuscriptPath = makeStoragePath(
-      session.user.id,
-      file.name
-    );
-
-    const manuscriptUrl = await uploadStorageFile(manuscriptPath, file);
-    uploadedPaths.push(manuscriptPath);
+    if (file) {
+      setUploadStatus("Uploading manuscript...");
+      const manuscriptPath = makeStoragePath(session.user.id, file.name);
+      manuscriptUrl = await uploadStorageFile(manuscriptPath, file);
+      manuscriptSize = file.size;
+      uploadedPaths.push(manuscriptPath);
+    }
 
     let coverUrl = selectedDraft?.cover_url || null;
 
@@ -325,7 +325,7 @@ uploadForm?.addEventListener("submit", async event => {
       subject: category,
       description,
       file_url: manuscriptUrl,
-      file_size: file.size,
+      file_size: manuscriptSize,
       level,
       author: author || null,
       doi: doi || null,
