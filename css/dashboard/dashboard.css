@@ -1,736 +1,943 @@
-:root {
-  color-scheme: dark;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #070a13;
-  color: #f4f6fb;
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+
+  if (!window.supabase || !window.SIMPOAccess ||
+      !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    $("dashboardMessage").textContent =
+      "SIMPO could not initialise. Please try again later.";
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+
+  const centres = {
+    super_admin: {
+      title: "Super Admin Centre",
+      description: "Your platform ownership and oversight workspace.",
+      cards: [
+        ["Account directory", "View and manage the platform's account structure."],
+        ["Role governance", "Oversee administrator, creator and student access."],
+        ["Platform controls", "Central platform configuration and oversight."]
+      ]
+    },
+    admin: {
+      title: "Administrator Centre",
+      description: "Manage SIMPO operations and platform content.",
+      cards: [
+        ["Account management", "Manage and support platform accounts."],
+        ["Resource management", "Oversee educational resources and publishing."],
+        ["Curriculum management", "Manage subjects, topics and learning structure."]
+      ]
+    },
+    creator: {
+      title: "Creator Centre",
+      description: "Your workspace for creating and publishing learning content.",
+      cards: [
+        ["Creator workspace", "Manage your creator activities."],
+        ["My publications", "Prepare and manage your published content."],
+        ["Sales and earnings", "Creator commercial tools will be connected here."]
+      ]
+    },
+    student: {
+      title: "Student Centre",
+      description: "Your learning space on SIMPO.",
+      cards: [
+        ["Student Library", "Discover learning materials and resources."],
+        ["Digital Reader", "Your reading experience and learning materials."],
+        ["BookCheck", "Tools for checking and understanding books."],
+        ["Learning progress", "Track your learning journey."]
+      ]
+    }
+  };
+
+  const priority = [
+    "super_admin",
+    "admin",
+    "creator",
+    "student"
+  ];
+
+  function renderCentre(account) {
+    const primaryRole = priority.find(
+      role => account.roles.includes(role)
+    );
+
+    if (!primaryRole) {
+      throw new Error("No supported SIMPO centre is available.");
+    }
+
+    const centre = centres[primaryRole];
+
+    $("centreTitle").textContent = centre.title;
+    $("welcomeText").textContent =
+      `Welcome${account.profile.display_name
+        ? ", " + account.profile.display_name
+        : ""}. ${centre.description}`;
+
+    $("roleLabel").textContent =
+      "Account role: " + account.roles.join(", ");
+
+    const grid = $("workspaceGrid");
+    grid.replaceChildren();
+
+    centre.cards.forEach(([title, description]) => {
+      const card = document.createElement("article");
+      card.className = "workspace-card";
+
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+
+      const detail = document.createElement("p");
+      detail.textContent = description;
+
+      const status = document.createElement("span");
+      status.className = "card-status";
+      status.textContent = "Workspace module";
+
+      card.append(heading, detail, status);
+      grid.appendChild(card);
+    });
+  }
+
+
+  let accountSearchRequest = 0;
+
+  let selectedRoleAccount = null;
+
+function selectAccountForRoles(account) {
+  selectedRoleAccount = account;
+  $("roleTargetUser").value = account.user_id;
+
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  $("selectedAccountDetails").textContent =
+    (account.display_name || account.username || account.email || "Selected account") +
+    " | Current roles: " + (roles.length ? roles.join(", ") : "None");
+
+  $("roleGovernanceMessage").textContent =
+    "Account selected. Review its current roles before making changes.";
+
+  $("roleGovernance").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-* {
-  box-sizing: border-box;
+async function changeAccountStatus(account, button) {
+  const nextStatus =
+    account.account_status === "suspended" ? "active" : "suspended";
+
+  const accountName =
+    account.display_name || account.username || account.email || "this account";
+
+  const action = nextStatus === "suspended" ? "suspend" : "reactivate";
+
+  if (!window.confirm(`Are you sure you want to ${action} ${accountName}?`)) {
+    return;
+  }
+
+  const message = $("accountDirectoryMessage");
+  button.disabled = true;
+  message.textContent = "Updating account status...";
+
+  try {
+    const { data, error } = await client.rpc("simpo_set_account_status", {
+      p_user_id: account.user_id,
+      p_status: nextStatus
+    });
+
+    if (error) throw error;
+
+    if (data !== true) {
+      throw new Error("The account status was not changed.");
+    }
+
+    message.textContent =
+      `${accountName} has been ${nextStatus === "suspended" ? "suspended" : "reactivated"}.`;
+
+    await loadAccountDirectory($("accountSearch").value);
+  } catch (error) {
+    message.textContent =
+      error.message || "Unable to update account status.";
+  } finally {
+    button.disabled = false;
+  }
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  background:
-    radial-gradient(ellipse at top right, #17213b 0, transparent 42%),
-    #070a13;
+function renderAccountRows(accounts) {
+  const body = $("accountTableBody");
+  body.replaceChildren();
+
+  if (!accounts || accounts.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.textContent = "No accounts found.";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+
+  accounts.forEach(account => {
+    const row = document.createElement("tr");
+
+    const values = [
+      account.display_name || account.username || "Unnamed account",
+      account.email || "Not available",
+      Array.isArray(account.roles) ? account.roles.join(", ") : "",
+      account.account_status || "Unknown",
+      account.created_at ? new Date(account.created_at).toLocaleDateString() : "Unknown"
+    ];
+
+    values.forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = String(value);
+      row.appendChild(cell);
+    });
+
+    const actionCell = document.createElement("td");
+    const selectButton = document.createElement("button");
+    selectButton.type = "button";
+    selectButton.textContent = "Select";
+    selectButton.addEventListener("click", () => selectAccountForRoles(account));
+    actionCell.appendChild(selectButton);
+
+    const statusButton = document.createElement("button");
+    statusButton.type = "button";
+    statusButton.textContent =
+      account.account_status === "suspended" ? "Reactivate" : "Suspend";
+    statusButton.addEventListener("click", () =>
+      changeAccountStatus(account, statusButton)
+    );
+    actionCell.appendChild(statusButton);
+    row.appendChild(actionCell);
+
+    body.appendChild(row);
+  });
 }
 
-button, a {
-  font: inherit;
+async function loadAccountDirectory(search = "") {
+  const message = $("accountDirectoryMessage");
+  const body = $("accountTableBody");
+  const requestId = ++accountSearchRequest;
+
+  message.textContent = "Loading accounts...";
+
+  try {
+    const { data, error } = await client.rpc(
+      "simpo_admin_list_users",
+      {
+        p_search: search.trim() || null,
+        p_limit: 100
+      }
+    );
+
+    if (requestId !== accountSearchRequest) return;
+    if (error) throw error;
+
+    const accounts = data || [];
+
+    if (selectedRoleAccount) {
+      const updatedAccount = accounts.find(
+        account => account.user_id === selectedRoleAccount.user_id
+      );
+
+      if (updatedAccount) {
+        selectedRoleAccount = updatedAccount;
+
+        const roles = Array.isArray(updatedAccount.roles)
+          ? updatedAccount.roles
+          : [];
+
+        $("selectedAccountDetails").textContent =
+          (updatedAccount.display_name ||
+           updatedAccount.username ||
+           updatedAccount.email ||
+           "Selected account") +
+          " | Current roles: " +
+          (roles.length ? roles.join(", ") : "None");
+      }
+    }
+
+    renderAccountRows(accounts);
+    message.textContent = `${accounts.length} account(s) retrieved.`;
+  } catch (error) {
+    if (requestId !== accountSearchRequest) return;
+
+    message.textContent =
+      error.message || "Unable to load the account directory.";
+
+    body.replaceChildren();
+  }
+}
+  $("accountSearchForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    await loadAccountDirectory($("accountSearch").value);
+  });
+
+  $("refreshAccounts").addEventListener("click", () => {
+    loadAccountDirectory($("accountSearch").value);
+  });
+
+  
+function setupSuperAdminNavigation(account) {
+  const navigation = $("superAdminNavigation");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isSuperAdmin = roles.includes("super_admin");
+
+  navigation.hidden = !isSuperAdmin;
+  if (!isSuperAdmin) return;
+
+  navigation.querySelectorAll("a").forEach(link => {
+    link.addEventListener("click", event => {
+      const target = document.querySelector(link.getAttribute("href"));
+      if (!target) return;
+
+      event.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
 }
 
-.dashboard-shell {
-  width: min(1100px, calc(100% - 36px));
-  margin: 0 auto;
-  padding: 24px 0 60px;
+async function loadPlatformOverview() {
+    const message = $("overviewMessage");
+    const button = $("refreshOverview");
+
+    button.disabled = true;
+    message.textContent = "Loading platform statistics...";
+
+    try {
+      const { data, error } = await client.rpc(
+        "simpo_admin_platform_overview"
+      );
+
+      if (error) throw error;
+      if (!data || typeof data !== "object") {
+        throw new Error("Platform statistics were not returned.");
+      }
+
+      const statistics = {
+        overviewTotal: data.total_accounts,
+        overviewActive: data.active_accounts,
+        overviewSuspended: data.suspended_accounts,
+        overviewStudents: data.students,
+        overviewCreators: data.creators,
+        overviewAdmins: data.administrators,
+        overviewSuperAdmins: data.super_admins
+      };
+
+      Object.entries(statistics).forEach(([id, value]) => {
+        $(id).textContent = Number(value || 0).toLocaleString();
+      });
+
+      message.textContent = "Platform statistics updated successfully.";
+    } catch (error) {
+      message.textContent =
+        error.message || "Unable to load platform statistics.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function setupPlatformOverview(account) {
+    const isSuperAdmin =
+      Array.isArray(account.roles) &&
+      account.roles.includes("super_admin");
+
+    $("platformOverview").hidden = !isSuperAdmin;
+
+    if (!isSuperAdmin) return;
+
+    $("refreshOverview").addEventListener("click", loadPlatformOverview);
+    loadPlatformOverview();
+  }
+
+  
+async function loadPlatformActivity() {
+  const message = $("activityMessage");
+  const body = $("activityTableBody");
+  const refreshButton = $("refreshActivityButton");
+
+  message.textContent = "Loading platform activity...";
+  refreshButton.disabled = true;
+  body.replaceChildren();
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_recent_activity",
+      { p_limit: 50 }
+    );
+
+    if (error) throw error;
+
+    if (!Array.isArray(data) || data.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.textContent = "No platform activity has been recorded yet.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      message.textContent = "";
+      return;
+    }
+
+    data.forEach((event) => {
+      const row = document.createElement("tr");
+      const values = [
+        String(event.event_type || "Platform event").replaceAll("_", " "),
+        event.actor_user_id || "System",
+        event.target_user_id || "Not specified",
+        event.details ? JSON.stringify(event.details) : "—",
+        event.created_at
+          ? new Date(event.created_at).toLocaleString()
+          : "Unknown"
+      ];
+
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.textContent = index === 1 || index === 2
+          ? (value.length > 18 ? value.slice(0, 8) + "…" + value.slice(-6) : value)
+          : value;
+        row.appendChild(cell);
+      });
+
+      body.appendChild(row);
+    });
+
+    message.textContent = "Showing the latest " + data.length + " events.";
+  } catch (error) {
+    console.error("Platform activity error:", error);
+    message.textContent = error.message || "Could not load platform activity.";
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "Activity could not be loaded. Refresh to try again.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  } finally {
+    refreshButton.disabled = false;
+  }
 }
 
-.dashboard-header {
+
+async function loadPlatformSettings() {
+  const message = $("platformSettingsMessage");
+  const saveButton = $("savePlatformSettingsButton");
+
+  message.textContent = "Loading settings...";
+  saveButton.disabled = true;
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_get_platform_settings"
+    );
+
+    if (error) throw error;
+
+    const settings = {};
+    (data || []).forEach((item) => {
+      settings[item.setting_key] = item.setting_value;
+    });
+
+    $("settingPlatformName").value = settings.platform_name ?? "SIMPO";
+    $("settingRegistration").checked = settings.registration_enabled ?? true;
+    $("settingPublishing").checked = settings.publishing_enabled ?? true;
+    $("settingMaintenance").checked = settings.maintenance_mode ?? false;
+    $("settingMaintenanceMessage").value =
+      settings.maintenance_message ?? "";
+    $("settingAnnouncement").checked =
+      settings.announcement_enabled ?? false;
+    $("settingAnnouncementMessage").value =
+      settings.announcement_message ?? "";
+
+    message.textContent = "Platform settings loaded.";
+  } catch (error) {
+    console.error("Platform settings load error:", error);
+    message.textContent =
+      error.message || "Could not load platform settings.";
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+async function savePlatformSettings(event) {
+  event.preventDefault();
+
+  const message = $("platformSettingsMessage");
+  const saveButton = $("savePlatformSettingsButton");
+
+  const settings = {
+    platform_name: $("settingPlatformName").value.trim(),
+    registration_enabled: $("settingRegistration").checked,
+    publishing_enabled: $("settingPublishing").checked,
+    maintenance_mode: $("settingMaintenance").checked,
+    maintenance_message: $("settingMaintenanceMessage").value.trim(),
+    announcement_enabled: $("settingAnnouncement").checked,
+    announcement_message: $("settingAnnouncementMessage").value.trim()
+  };
+
+  if (!settings.platform_name) {
+    message.textContent = "Enter a platform name before saving.";
+    return;
+  }
+
+  message.textContent = "Saving platform settings...";
+  saveButton.disabled = true;
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_update_platform_settings",
+      { p_settings: settings }
+    );
+
+    if (error) throw error;
+    if (data !== true) throw new Error("Settings were not confirmed as saved.");
+
+    message.textContent = "Platform settings saved successfully.";
+  } catch (error) {
+    console.error("Platform settings save error:", error);
+    message.textContent =
+      error.message || "Could not save platform settings.";
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+
+async function loadPublishingOversight() {
+  const body = $("publishingTableBody");
+  const message = $("publishingMessage");
+  const refreshButton = $("refreshContentButton");
+  const status = $("contentStatusFilter").value;
+
+  message.textContent = "Loading content...";
+  refreshButton.disabled = true;
+  body.replaceChildren();
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_list_content",
+      {
+        p_status: status || null,
+        p_limit: 200
+      }
+    );
+
+    if (error) throw error;
+
+    if (!Array.isArray(data) || data.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "No content found for this filter.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      message.textContent = "No matching content.";
+      return;
+    }
+
+    data.forEach((item) => {
+      const row = document.createElement("tr");
+
+      const values = [
+        item.title || "Untitled",
+        item.creator_user_id || "Unknown",
+        item.content_type || "Unknown",
+        String(item.status || "unknown").replaceAll("_", " "),
+        item.created_at
+          ? new Date(item.created_at).toLocaleString()
+          : "Unknown"
+      ];
+
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.textContent = index === 1 && value.length > 22
+          ? value.slice(0, 8) + "…" + value.slice(-6)
+          : value;
+        row.appendChild(cell);
+      });
+
+      const noteCell = document.createElement("td");
+      const noteInput = document.createElement("input");
+      noteInput.type = "text";
+      noteInput.maxLength = 1000;
+      noteInput.placeholder = "Optional review note";
+      noteInput.value = item.review_note || "";
+      noteInput.setAttribute("aria-label", "Review note for " + (item.title || "content"));
+      noteCell.appendChild(noteInput);
+      row.appendChild(noteCell);
+
+      const actionCell = document.createElement("td");
+      actionCell.className = "publishing-actions";
+
+      const actions = [
+        { label: "Publish", status: "published" },
+        { label: "Reject", status: "rejected" },
+        { label: "Archive", status: "archived" }
+      ];
+
+      actions.forEach((action) => {
+        if (item.status === action.status) return;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = action.label;
+        button.addEventListener("click", () => {
+          reviewContentItem(
+            item.id,
+            action.status,
+            noteInput.value,
+            button
+          );
+        });
+        actionCell.appendChild(button);
+      });
+
+      row.appendChild(actionCell);
+      body.appendChild(row);
+    });
+
+    message.textContent = "Showing " + data.length + " content items.";
+  } catch (error) {
+    console.error("Publishing oversight error:", error);
+    message.textContent = error.message || "Could not load content.";
+
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.textContent = "Content could not be loaded. Please refresh.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
+async function reviewContentItem(contentId, status, note, button) {
+  const message = $("publishingMessage");
+
+  if (!contentId) {
+    message.textContent = "Content identifier is missing.";
+    return;
+  }
+
+  const actionName = status === "published"
+    ? "publish"
+    : status === "rejected"
+      ? "reject"
+      : "archive";
+
+  if (!confirm("Are you sure you want to " + actionName + " this content?")) {
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "Updating content...";
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_review_content",
+      {
+        p_content_id: contentId,
+        p_status: status,
+        p_review_note: note.trim() || null
+      }
+    );
+
+    if (error) throw error;
+    if (data !== true) throw new Error("The content update was not confirmed.");
+
+    message.textContent = "Content successfully updated.";
+    await loadPublishingOversight();
+  } catch (error) {
+    console.error("Content review error:", error);
+    message.textContent = error.message || "Could not update content.";
+    button.disabled = false;
+  }
+}
+
+function setupPublishingOversight(account) {
+  const section = $("publishingOversight");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const canManage = roles.includes("super_admin") || roles.includes("admin");
+
+  section.hidden = !canManage;
+  if (!canManage) return;
+
+  $("refreshContentButton").addEventListener(
+    "click",
+    loadPublishingOversight
+  );
+
+  $("contentStatusFilter").addEventListener(
+    "change",
+    loadPublishingOversight
+  );
+
+  loadPublishingOversight();
+}
+
+function setupPlatformSettings(account) {
+  const section = $("platformSettings");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isSuperAdmin = roles.includes("super_admin");
+
+  section.hidden = !isSuperAdmin;
+  if (!isSuperAdmin) return;
+
+  $("platformSettingsForm").addEventListener(
+    "submit",
+    savePlatformSettings
+  );
+
+  $("reloadPlatformSettingsButton").addEventListener(
+    "click",
+    loadPlatformSettings
+  );
+
+  loadPlatformSettings();
+}
+
+function setupPlatformActivity(account) {
+  const section = $("platformActivity");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isSuperAdmin = roles.includes("super_admin");
+
+  section.hidden = !isSuperAdmin;
+
+  if (!isSuperAdmin) return;
+
+  const refreshButton = $("refreshActivityButton");
+  refreshButton.addEventListener("click", loadPlatformActivity);
+  loadPlatformActivity();
+}
+
+function setupAccountDirectory(account) {
+    const section = $("accountDirectory");
+    const roles = Array.isArray(account.roles) ? account.roles : [];
+
+    const isPlatformAdmin =
+      roles.includes("super_admin") || roles.includes("admin");
+
+    section.hidden = !isPlatformAdmin;
+
+    if (isPlatformAdmin) {
+      loadAccountDirectory();
+    }
+  }
+
+  
+let roleGovernanceAccount = null;
+
+async function changeAccountRole(action) {
+  const message = $("roleGovernanceMessage");
+  const assignButton = $("assignRoleButton");
+  const revokeButton = $("revokeRoleButton");
+  const targetId = $("roleTargetUser").value.trim();
+  const role = $("roleSelection").value;
+
+  if (!selectedRoleAccount || selectedRoleAccount.user_id !== targetId) {
+    message.textContent = "Select an account from the Account Directory first.";
+    return;
+  }
+
+  const currentRoles = Array.isArray(selectedRoleAccount.roles)
+    ? selectedRoleAccount.roles
+    : [];
+
+  if (action === "assign" && currentRoles.includes(role)) {
+    message.textContent = "This account already has that role.";
+    return;
+  }
+
+  if (action === "revoke" && !currentRoles.includes(role)) {
+    message.textContent = "This account does not have that role.";
+    return;
+  }
+
+  const isSuperAdmin = roleGovernanceAccount.roles.includes("super_admin");
+  const isPlatformAdmin = isSuperAdmin || roleGovernanceAccount.roles.includes("admin");
+
+  if (!isPlatformAdmin) {
+    message.textContent = "Not authorised to manage roles.";
+    return;
+  }
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+    message.textContent = "Enter a valid account UUID.";
+    return;
+  }
+
+  if ((role === "super_admin" || role === "admin") && !isSuperAdmin) {
+    message.textContent = "Only a Super Admin can manage privileged roles.";
+    return;
+  }
+
+  if (action === "revoke" && role === "super_admin") {
+    message.textContent = "Super Admin access cannot be revoked here.";
+    return;
+  }
+
+  if (action === "revoke" && targetId === roleGovernanceAccount.user.id) {
+    message.textContent = "You cannot revoke your own role here.";
+    return;
+  }
+
+  assignButton.disabled = true;
+  revokeButton.disabled = true;
+  message.textContent = action === "assign" ? "Assigning role..." : "Revoking role...";
+
+  try {
+    const functionName = action === "assign"
+      ? "simpo_assign_role"
+      : "simpo_revoke_role";
+
+    const { data, error } = await client.rpc(functionName, {
+      p_user_id: targetId,
+      p_role: role
+    });
+
+    if (error) throw error;
+    if (data !== true) throw new Error("Database did not confirm the change.");
+
+    message.textContent = "Role " +
+      (action === "assign" ? "assigned" : "revoked") + " successfully.";
+
+    loadAccountDirectory($("accountSearch").value);
+  } catch (error) {
+    message.textContent = error.message || "Role change failed.";
+  } finally {
+    assignButton.disabled = false;
+    revokeButton.disabled = false;
+  }
+}
+
+function setupRoleGovernance(account) {
+  roleGovernanceAccount = account;
+
+  const isPlatformAdmin =
+    account.roles.includes("super_admin") ||
+    account.roles.includes("admin");
+
+  $("roleGovernance").hidden = !isPlatformAdmin;
+
+  $("assignRoleButton").addEventListener("click", () =>
+    changeAccountRole("assign")
+  );
+
+  $("revokeRoleButton").addEventListener("click", () =>
+    changeAccountRole("revoke")
+  );
+}
+
+async function initialise() {
+    const message = $("dashboardMessage");
+
+    try {
+      const result = await window.SIMPOAccess.requireRole(
+        client,
+        window.SIMPOAccess.ACTIVE_ROLES
+      );
+
+      if (!result.authorized || !result.account) {
+        message.textContent =
+          "You do not have permission to access this workspace.";
+        return;
+      }
+
+      renderCentre(result.account);
+    setupPublishingOversight(result.account);
+    setupPlatformSettings(result.account);
+      setupSuperAdminNavigation(result.account);
+  setupPlatformOverview(result.account);
+      setupAccountDirectory(result.account);
+      setupRoleGovernance(result.account);
+    setupPlatformActivity(result.account);
+      message.textContent = "";
+    } catch (error) {
+      message.textContent =
+        error.message || "Unable to load your SIMPO workspace.";
+    }
+  }
+
+  $("signOutButton").addEventListener("click", async () => {
+    $("signOutButton").disabled = true;
+
+    const { error } = await client.auth.signOut();
+
+    if (error) {
+      $("dashboardMessage").textContent = error.message;
+      $("signOutButton").disabled = false;
+      return;
+    }
+
+    window.location.replace("auth.html");
+  });
+
+  initialise();
+})();
+
+
+/* SIMPO Super Admin Navigation */
+.super-admin-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding-bottom: 28px;
-  border-bottom: 1px solid #20283a;
-}
-
-.brand {
-  color: #fff;
-  font-size: 25px;
-  font-weight: 800;
-  letter-spacing: -1px;
-  text-decoration: none;
-}
-
-.brand span {
-  color: #7c9cff;
-}
-
-.signout-button {
-  padding: 10px 17px;
-  color: #e5eaff;
-  background: #151d30;
-  border: 1px solid #34415c;
-  border-radius: 9px;
-  cursor: pointer;
-}
-
-.signout-button:hover {
-  background: #202c45;
-}
-
-.welcome-section {
-  padding: 65px 0 42px;
-}
-
-.eyebrow {
-  color: #91a9ff;
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 2px;
-}
-
-.welcome-section h1 {
-  margin: 12px 0;
-  font-size: clamp(32px, 6vw, 48px);
-  letter-spacing: -1.8px;
-}
-
-#welcomeText {
-  color: #aab5ca;
-  line-height: 1.7;
-}
-
-.role-label {
-  display: inline-block;
-  margin-top: 12px;
-  padding: 7px 12px;
-  color: #cbd6ff;
-  background: #17213a;
-  border: 1px solid #34466f;
-  border-radius: 30px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.workspace-section h2 {
-  margin: 0 0 20px;
-  font-size: 20px;
-}
-
-.workspace-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.workspace-card {
-  min-height: 145px;
-  padding: 23px;
-  background: linear-gradient(145deg, #151e31, #101625);
-  border: 1px solid #27334a;
-  border-radius: 15px;
-}
-
-.workspace-card h3 {
-  margin: 0 0 10px;
-  font-size: 17px;
-}
-
-.workspace-card p {
-  margin: 0;
-  color: #aab5ca;
-  font-size: 14px;
-  line-height: 1.65;
-}
-
-.card-status {
-  display: inline-block;
-  margin-top: 15px;
-  color: #9aabd0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .5px;
-  text-transform: uppercase;
-}
-
-.dashboard-message {
-  min-height: 24px;
-  margin-top: 25px;
-  color: #ffaaa8;
-  font-size: 14px;
-}
-
-@media (max-width: 600px) {
-  .dashboard-shell {
-    width: min(100% - 28px, 1100px);
-    padding-top: 17px;
-  }
-
-  .welcome-section {
-    padding: 45px 0 32px;
-  }
-
-  .workspace-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .workspace-card {
-    min-height: 125px;
-  }
-}
-
-/* Super Admin Account Directory */
-.account-search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: end;
-  margin: 20px 0;
-}
-
-.account-search label {
-  width: 100%;
-}
-
-.account-search input {
-  flex: 1;
-  min-width: 180px;
-  padding: 12px;
-  border: 1px solid #343b50;
-  border-radius: 9px;
-  background: #111827;
-  color: #f4f6fb;
-}
-
-.account-search button {
-  padding: 12px 18px;
-  border: 0;
-  border-radius: 9px;
-  background: #5268ed;
-  color: white;
-  cursor: pointer;
-}
-
-.account-table-wrap {
-  width: 100%;
+  gap: 9px;
+  padding: 13px 0;
+  margin: 0 0 24px;
   overflow-x: auto;
-  border: 1px solid #293247;
-  border-radius: 12px;
-}
-
-.account-table {
-  width: 100%;
-  min-width: 700px;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.account-table th,
-.account-table td {
-  padding: 14px;
+  background: #0d1422;
   border-bottom: 1px solid #293247;
+  scrollbar-width: thin;
 }
 
-.account-table th {
-  background: #151d2d;
-  color: #aebcfb;
-}
-
-.account-table td {
-  color: #e2e7f1;
-}
-
-.account-table tr:last-child td {
-  border-bottom: 0;
-}
-
-[hidden] {
+.super-admin-nav[hidden] {
   display: none !important;
 }
 
-
-/* SIMPO Platform Overview */
-.overview-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.overview-heading button {
-  padding: 12px 18px;
-  border: 0;
-  border-radius: 9px;
-  background: #5268ed;
-  color: #fff;
-  cursor: pointer;
-}
-
-.overview-heading button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 16px;
-  margin-top: 20px;
-}
-
-.overview-card {
-  padding: 22px;
-  border: 1px solid #293247;
-  border-radius: 13px;
-  background: #111827;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.overview-card span {
-  color: #aeb9ce;
-  font-size: 0.9rem;
-}
-
-.overview-card strong {
-  color: #f4f6fb;
-  font-size: 2rem;
-  font-weight: 700;
-}
-
-
-
-/* Super Admin Platform Activity */
-.activity-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 18px 0;
-}
-.activity-toolbar button {
-  padding: 11px 17px;
-  border: 0;
-  border-radius: 9px;
-  background: #5268ed;
-  color: #fff;
-  cursor: pointer;
-}
-.activity-toolbar button:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-.activity-toolbar span {
-  color: #aeb8ca;
-  font-size: .9rem;
-}
-.activity-table {
-  min-width: 850px;
-}
-.activity-table td {
-  overflow-wrap: anywhere;
-  max-width: 260px;
-}
-
-
-/* SIMPO Platform Settings */
-.platform-settings-form {
-  display: grid;
-  gap: 18px;
-  max-width: 760px;
-  margin-top: 22px;
-}
-.settings-field {
-  display: grid;
-  gap: 8px;
-}
-.settings-field label,
-.settings-toggle label {
-  color: #e2e7f1;
-}
-.settings-field input,
-.settings-field textarea {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #343b50;
-  border-radius: 9px;
-  background: #111827;
-  color: #f4f6fb;
-  font: inherit;
-  box-sizing: border-box;
-}
-.settings-field textarea {
-  resize: vertical;
-}
-.settings-toggle {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px;
+.super-admin-nav a {
+  flex: 0 0 auto;
+  padding: 10px 15px;
   border: 1px solid #293247;
   border-radius: 9px;
+  color: #cbd5e1;
   background: #151d2d;
-}
-.settings-toggle input {
-  width: 18px;
-  height: 18px;
-  accent-color: #5268ed;
-}
-.settings-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.settings-actions button {
-  padding: 12px 18px;
-  border: 0;
-  border-radius: 9px;
-  background: #5268ed;
-  color: white;
-  cursor: pointer;
-}
-.settings-actions button:last-child {
-  background: #293247;
-}
-.settings-actions button:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-#platformSettingsMessage {
-  color: #aebcfb;
-  margin-top: 14px;
-}
-
-
-/* SIMPO Publishing Oversight */
-.publishing-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 20px 0;
-}
-.publishing-toolbar select {
-  padding: 11px;
-  border: 1px solid #343b50;
-  border-radius: 9px;
-  background: #111827;
-  color: #f4f6fb;
-}
-.publishing-toolbar button,
-.publishing-actions button {
-  padding: 9px 13px;
-  border: 0;
-  border-radius: 8px;
-  background: #5268ed;
-  color: #fff;
-  cursor: pointer;
-  margin: 2px;
-}
-.publishing-toolbar button:disabled,
-.publishing-actions button:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-.publishing-toolbar span {
-  color: #aebcfb;
-  font-size: .9rem;
-}
-.publishing-table {
-  min-width: 1050px;
-}
-.publishing-table td {
-  overflow-wrap: anywhere;
-  max-width: 240px;
-}
-.publishing-table td input {
-  width: 180px;
-  box-sizing: border-box;
-  padding: 9px;
-  border: 1px solid #343b50;
-  border-radius: 7px;
-  background: #111827;
-  color: #f4f6fb;
-}
-.publishing-actions {
-  min-width: 220px;
-}
-
-/* SIMPO Platform Overview */
-.overview-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.overview-heading h2 {
-  margin: 4px 0 8px;
-}
-
-.overview-heading .eyebrow {
-  color: #8295ff;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-}
-
-#refreshOverview {
-  padding: 11px 17px;
-  border: 0;
-  border-radius: 9px;
-  background: #5268ed;
-  color: #fff;
+  text-decoration: none;
+  font-size: .88rem;
   font-weight: 600;
-  cursor: pointer;
+  transition: background .2s ease, color .2s ease;
 }
 
-#refreshOverview:disabled {
-  opacity: 0.6;
-  cursor: wait;
+.super-admin-nav a:hover,
+.super-admin-nav a:focus {
+  background: #5268ed;
+  border-color: #5268ed;
+  color: #fff;
+  outline: none;
 }
-
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 15px;
-  margin-top: 20px;
-}
-
-.overview-card {
-  min-width: 0;
-  padding: 20px;
-  border: 1px solid #293247;
-  border-radius: 13px;
-  background: #151d2d;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.overview-card span {
-  color: #aeb8ca;
-  font-size: 0.88rem;
-}
-
-.overview-card strong {
-  color: #f4f6fb;
-  font-size: 1.9rem;
-  font-weight: 700;
-}
-
-@media (max-width: 900px) {
-  .overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
-  .overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .overview-card {
-    padding: 14px;
-  }
-
-  .overview-card strong {
-    font-size: 1.5rem;
-  }
-
-  .overview-card span {
-    font-size: 0.8rem;
-  }
-
-  .overview-heading {
-    align-items: flex-start;
-  }
-}
-
-
-/* Super Admin account status controls */
-.account-table td button + button {
-  margin-left: 8px;
-  padding: 9px 12px;
-  border: 1px solid #5268ed;
-  border-radius: 8px;
-  background: transparent;
-  color: #aebcfb;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.account-table td button:disabled {
-  opacity: .5;
-  cursor: wait;
-}
-
-
-/* =========================================
-   SIMPO SUPER ADMIN CENTRE
-   ========================================= */
 
 #platformOverview,
-#publishingOversight,
-#platformSettings,
-#platformActivity,
 #accountDirectory,
-#roleGovernance {
-  width: 100%;
-  margin-bottom: 26px;
+#roleGovernance,
+#publishingOversight,
+#platformActivity,
+#platformSettings {
+  scroll-margin-top: 90px;
 }
 
-.overview-heading,
-.publishing-heading,
-.settings-heading,
-.activity-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 15px;
-  margin-bottom: 20px;
-}
-
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 15px;
-  margin-top: 20px;
-}
-
-.overview-card {
-  min-width: 0;
-  padding: 20px;
-  border: 1px solid #293247;
-  border-radius: 13px;
-  background: #151d2d;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.overview-card span {
-  color: #aeb8ca;
-  font-size: .88rem;
-}
-
-.overview-card strong {
-  color: #f4f6fb;
-  font-size: 1.9rem;
-}
-
-#platformOverview button,
-#publishingOversight button,
-#platformSettings button,
-#platformActivity button {
-  padding: 11px 16px;
-  border: 0;
-  border-radius: 9px;
-  background: #5268ed;
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-#platformOverview button:disabled,
-#publishingOversight button:disabled,
-#platformSettings button:disabled,
-#platformActivity button:disabled {
-  opacity: .55;
-  cursor: wait;
-}
-
-#publishingOversight select,
-#publishingOversight input,
-#publishingOversight textarea,
-#platformSettings input,
-#platformSettings textarea,
-#platformSettings select {
-  max-width: 100%;
-  padding: 11px 13px;
-  border: 1px solid #343b50;
-  border-radius: 9px;
-  background: #111827;
-  color: #f4f6fb;
-}
-
-#publishingOversight article,
-#publishingOversight .content-card,
-#platformActivity article,
-#platformActivity .activity-item {
-  padding: 17px;
-  margin: 12px 0;
-  border: 1px solid #293247;
-  border-radius: 12px;
-  background: #151d2d;
-}
-
-#platformSettings label,
-#roleGovernance label {
-  display: block;
-  margin: 14px 0 7px;
-  color: #cbd5e1;
-}
-
-#platformSettings input,
-#platformSettings textarea {
-  width: 100%;
-}
-
-#platformSettings input[type="checkbox"] {
-  width: auto;
-  margin-right: 9px;
-  accent-color: #6478ff;
-}
-
-#platformSettings form,
-#roleGovernance form {
-  max-width: 720px;
-}
-
-#overviewMessage,
-#publishingOversightMessage,
-#platformSettingsMessage,
-#platformActivityMessage,
-#accountDirectoryMessage,
-#roleGovernanceMessage {
-  margin: 12px 0;
-  color: #aebcfb;
-}
-
-.account-table td button + button {
-  margin-left: 8px;
-  padding: 9px 12px;
-  border: 1px solid #5268ed;
-  border-radius: 8px;
-  background: transparent;
-  color: #aebcfb;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-@media (max-width: 900px) {
-  .overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
-  .overview-grid {
-    gap: 10px;
+@media (max-width: 600px) {
+  .super-admin-nav {
+    gap: 7px;
+    padding: 10px 0;
   }
 
-  .overview-card {
-    padding: 14px;
-  }
-
-  .overview-card strong {
-    font-size: 1.5rem;
-  }
-
-  .overview-card span {
-    font-size: .8rem;
-  }
-
-  .overview-heading,
-  .publishing-heading,
-  .settings-heading,
-  .activity-heading {
-    align-items: flex-start;
-  }
-
-  #publishingOversight button,
-  #platformSettings button {
-    max-width: 100%;
+  .super-admin-nav a {
+    padding: 9px 12px;
+    font-size: .82rem;
   }
 }
 

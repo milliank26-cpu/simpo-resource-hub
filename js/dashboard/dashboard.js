@@ -280,7 +280,27 @@ async function loadAccountDirectory(search = "") {
     loadAccountDirectory($("accountSearch").value);
   });
 
-  async function loadPlatformOverview() {
+  
+function setupSuperAdminNavigation(account) {
+  const navigation = $("superAdminNavigation");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isSuperAdmin = roles.includes("super_admin");
+
+  navigation.hidden = !isSuperAdmin;
+  if (!isSuperAdmin) return;
+
+  navigation.querySelectorAll("a").forEach(link => {
+    link.addEventListener("click", event => {
+      const target = document.querySelector(link.getAttribute("href"));
+      if (!target) return;
+
+      event.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+}
+
+async function loadPlatformOverview() {
     const message = $("overviewMessage");
     const button = $("refreshOverview");
 
@@ -829,7 +849,8 @@ async function initialise() {
       renderCentre(result.account);
     setupPublishingOversight(result.account);
     setupPlatformSettings(result.account);
-      setupPlatformOverview(result.account);
+      setupSuperAdminNavigation(result.account);
+  setupPlatformOverview(result.account);
       setupAccountDirectory(result.account);
       setupRoleGovernance(result.account);
     setupPlatformActivity(result.account);
