@@ -746,6 +746,10 @@ async function loadCreatorAnalytics(account) {
       <h2>Publication Analytics</h2>
       <p>Live overview of your SIMPO publishing activity.</p>
       <div id="creatorAnalyticsCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0;"></div>
+      <h3>Audience Engagement</h3>
+      <div id="creatorEngagementCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0;"></div>
+      <h3>Most Viewed Publications</h3>
+      <div id="creatorTopResources"></div>
       <h3>Publication Breakdown</h3>
       <div id="creatorAnalyticsBreakdown"></div>
       <h3 style="margin-top:20px;">Recently Added</h3>
@@ -779,6 +783,35 @@ async function loadCreatorAnalytics(account) {
     }
 
     const items = data || [];
+
+    const { data: engagement, error: engagementError } = await client.rpc(
+      "simpo_creator_engagement_analytics"
+    );
+
+    const engagementData = engagement || {};
+    const engagementMetrics = [
+      ["Profile views", engagementData.profile_views || 0],
+      ["Resource views", engagementData.resource_views || 0],
+      ["Download clicks", engagementData.download_clicks || 0]
+    ];
+
+    $("creatorEngagementCards").innerHTML = engagementMetrics.map(([label, value]) => `
+      <div style="padding:16px;border-radius:10px;background:var(--card-bg, #202f45);">
+        <div style="font-size:26px;font-weight:700;">${value}</div>
+        <div style="font-size:13px;opacity:.8;">${label}</div>
+      </div>
+    `).join("");
+
+    const topResources = engagementData.top_resources || [];
+    $("creatorTopResources").innerHTML = topResources.length
+      ? topResources.map(item => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--border-color, #344256);">
+            <strong>${String(item.title || "Untitled").replace(/[&<>"']/g, "")}</strong>
+            <span style="float:right;">${item.views} views · ${item.download_clicks} download clicks</span>
+          </div>
+        `).join("")
+      : "<p>No resource engagement recorded yet.</p>";
+
     const count = status => items.filter(item => item.status === status).length;
 
     const metrics = [
@@ -828,7 +861,9 @@ async function loadCreatorAnalytics(account) {
           `).join("")
         : "<p>Your publications will appear here.</p>";
 
-    message.textContent = "Analytics updated successfully.";
+    message.textContent = engagementError
+      ? "Publication statistics updated. Engagement statistics are currently unavailable."
+      : "Publication and engagement analytics updated successfully.";
   };
 
   const button = $("refreshCreatorAnalytics");
