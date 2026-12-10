@@ -1056,7 +1056,122 @@ async function loadCreatorSettings(account) {
 }
 
 
+
+async function loadCreatorDailyEngagement() {
+  const centre = document.getElementById("creatorCentre");
+  if (!centre) return;
+
+  let panel = document.getElementById("creatorDailyEngagement");
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "creatorDailyEngagement";
+    panel.className = "creator-analytics-card";
+    panel.style.cssText =
+      "margin:20px 0;padding:20px;border-radius:12px;background:var(--card-bg,#fff);";
+
+    panel.innerHTML = `
+      <h3>30-Day Publication Performance</h3>
+      <p>Daily views and downloads across your published resources.</p>
+      <div id="creatorDailyTotals">Loading your 30-day report...</div>
+      <div id="creatorDailyChart"
+        style="display:flex;align-items:flex-end;gap:4px;height:180px;margin:24px 0 10px;overflow:hidden;">
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+        <span>🔵 Views</span>
+        <span>🟢 Downloads</span>
+      </div>
+      <div id="creatorDailyLabels"
+        style="display:flex;justify-content:space-between;font-size:11px;opacity:.7;">
+        <span>30 days ago</span><span>Today</span>
+      </div>
+      <p id="creatorDailyStatus" style="font-size:12px;"></p>
+    `;
+
+    centre.appendChild(panel);
+  }
+
+  const totalsHost = document.getElementById("creatorDailyTotals");
+  const chartHost = document.getElementById("creatorDailyChart");
+  const statusHost = document.getElementById("creatorDailyStatus");
+
+  try {
+    const { data, error } = await client.rpc(
+      "simpo_creator_engagement_daily"
+    );
+
+    if (error) throw error;
+
+    const rows = data || [];
+    const totalViews = rows.reduce(
+      (sum, row) => sum + Number(row.views || 0), 0
+    );
+    const totalDownloads = rows.reduce(
+      (sum, row) => sum + Number(row.downloads || 0), 0
+    );
+
+    totalsHost.innerHTML = `
+      <div style="display:flex;gap:24px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:13px;opacity:.7;">30-day views</div>
+          <strong style="font-size:26px;">${totalViews.toLocaleString()}</strong>
+        </div>
+        <div>
+          <div style="font-size:13px;opacity:.7;">30-day downloads</div>
+          <strong style="font-size:26px;">${totalDownloads.toLocaleString()}</strong>
+        </div>
+      </div>
+    `;
+
+    const maxValue = Math.max(
+      1,
+      ...rows.map(row =>
+        Number(row.views || 0) + Number(row.downloads || 0)
+      )
+    );
+
+    chartHost.innerHTML = rows.map(row => {
+      const views = Number(row.views || 0);
+      const downloads = Number(row.downloads || 0);
+      const total = views + downloads;
+      const height = Math.max(3, (total / maxValue) * 150);
+      const viewHeight = total ? height * views / total : 0;
+      const downloadHeight = total ? height * downloads / total : 0;
+
+      const date = new Date(row.report_date + "T00:00:00");
+      const label = date.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short"
+      });
+
+      return `
+        <div title="${label}: ${views} views, ${downloads} downloads"
+          style="flex:1;min-width:3px;height:160px;display:flex;align-items:flex-end;justify-content:center;">
+          <div style="width:100%;max-width:18px;height:${height}px;display:flex;flex-direction:column;justify-content:flex-end;">
+            <div style="height:${downloadHeight}px;background:#16a34a;border-radius:3px 3px 0 0;"></div>
+            <div style="height:${viewHeight}px;background:#3b82f6;"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    statusHost.textContent =
+      "Reporting period: " +
+      (rows.length ? rows[0].report_date : "No data") +
+      " to " +
+      (rows.length ? rows[rows.length - 1].report_date : "No data") +
+      ". Figures represent recorded events, not unique visitors.";
+
+  } catch (error) {
+    totalsHost.textContent = "Could not load the 30-day report.";
+    statusHost.textContent = error.message || "Please try again later.";
+    console.error("Creator daily analytics:", error);
+  }
+}
+
+
 async function loadCreatorPerformanceAnalytics(account) {
+  loadCreatorDailyEngagement();
+
   if (!account || !account.id) return;
 
   const host = $("creatorCentre");
