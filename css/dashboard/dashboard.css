@@ -1211,3 +1211,44 @@ async function initialise() {
 #creatorDraftMessage {
   margin: 0;
 }
+
+
+/* Creator Earnings */
+.creator-earnings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 15px;
+  margin: 20px 0 28px;
+}
+
+.creator-earning-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.12));
+  border-radius: 14px;
+  background: var(--card-background, rgba(255,255,255,.04));
+}
+
+.creator-earning-card span {
+  opacity: .75;
+  font-size: .9rem;
+}
+
+.creator-earning-card strong {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.creator-earnings-note {
+  margin-top: 18px;
+  opacity: .7;
+  font-size: .9rem;
+}
+
+@media(max-width:600px) {
+  .creator-earnings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

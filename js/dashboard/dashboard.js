@@ -519,6 +519,97 @@ function setupCreatorDraftManagement(account) {
   }
 }
 
+
+async function loadCreatorEarnings(account) {
+  const message = $("creatorEarningsMessage");
+  const body = $("creatorTransactionsBody");
+  if (!message || !body) return;
+
+  message.textContent = "Loading earnings...";
+  body.replaceChildren();
+
+  try {
+    const { data, error } = await client.rpc(
+      "simpo_creator_earnings_summary"
+    );
+
+    if (error) throw error;
+
+    const summary = data || {};
+    const currency = summary.currency || "UGX";
+
+    const money = (amount, code = currency) => {
+      const value = Number(amount || 0);
+      try {
+        return new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: code,
+          maximumFractionDigits: 2
+        }).format(value);
+      } catch {
+        return code + " " + value.toLocaleString();
+      }
+    };
+
+    const values = {
+      creatorGrossSales: money(summary.gross_sales),
+      creatorPlatformFees: money(summary.platform_fees),
+      creatorTotalEarnings: money(summary.total_earnings),
+      creatorConfirmedSales: Number(summary.confirmed_sales || 0).toLocaleString(),
+      creatorPendingSales: Number(summary.pending_sales || 0).toLocaleString()
+    };
+
+    Object.entries(values).forEach(([id, value]) => {
+      const element = $(id);
+      if (element) element.textContent = value;
+    });
+
+    const sales = Array.isArray(summary.recent_sales)
+      ? summary.recent_sales : [];
+
+    if (!sales.length) {
+      message.textContent = "No transactions recorded yet.";
+      return;
+    }
+
+    sales.forEach(sale => {
+      const row = document.createElement("tr");
+      const cells = [
+        sale.title || "Untitled publication",
+        money(sale.amount, sale.currency || currency),
+        sale.status || "Pending",
+        sale.created_at
+          ? new Date(sale.created_at).toLocaleDateString()
+          : "—"
+      ];
+
+      cells.forEach(value => {
+        const cell = document.createElement("td");
+        cell.textContent = String(value);
+        row.appendChild(cell);
+      });
+
+      body.appendChild(row);
+    });
+
+    message.textContent = "Your recent transactions are displayed below.";
+  } catch (error) {
+    message.textContent =
+      "Unable to load earnings: " + (error.message || "Unknown error");
+  }
+}
+
+function setupCreatorEarnings(account) {
+  const button = $("refreshCreatorEarnings");
+
+  if (button && button.dataset.bound !== "true") {
+    button.dataset.bound = "true";
+    button.addEventListener("click", () => loadCreatorEarnings(account));
+  }
+
+  loadCreatorEarnings(account);
+}
+
 function setupCreatorCentre(account) {
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
@@ -529,6 +620,7 @@ function setupCreatorCentre(account) {
   if (!isCreator) return;
 
   loadCreatorPublications(account);
+  setupCreatorEarnings(account);
   setupCreatorDraftManagement(account);
   $("refreshCreatorPublications").addEventListener("click", () =>
     loadCreatorPublications(account)

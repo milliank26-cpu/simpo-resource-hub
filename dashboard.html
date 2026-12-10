@@ -128,7 +128,61 @@
     </div>
   </section>
 
-  <div class="creator-guidance">
+  
+<section id="creatorEarnings" class="creator-publications">
+  <div class="creator-publications-heading">
+    <div>
+      <h3>Sales &amp; Earnings</h3>
+      <p>Track your publication sales and earnings.</p>
+    </div>
+    <button type="button" id="refreshCreatorEarnings">Refresh</button>
+  </div>
+
+  <div class="creator-earnings-grid">
+    <article class="creator-earning-card">
+      <span>Gross sales</span>
+      <strong id="creatorGrossSales">UGX 0</strong>
+    </article>
+    <article class="creator-earning-card">
+      <span>Platform fees</span>
+      <strong id="creatorPlatformFees">UGX 0</strong>
+    </article>
+    <article class="creator-earning-card">
+      <span>Your earnings</span>
+      <strong id="creatorTotalEarnings">UGX 0</strong>
+    </article>
+    <article class="creator-earning-card">
+      <span>Confirmed sales</span>
+      <strong id="creatorConfirmedSales">0</strong>
+    </article>
+    <article class="creator-earning-card">
+      <span>Pending sales</span>
+      <strong id="creatorPendingSales">0</strong>
+    </article>
+  </div>
+
+  <h3>Recent transactions</h3>
+  <p id="creatorEarningsMessage" role="status">Loading earnings...</p>
+  <div class="creator-publications-table-wrap">
+    <table class="creator-publications-table">
+      <thead>
+        <tr>
+          <th>Publication</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody id="creatorTransactionsBody"></tbody>
+    </table>
+  </div>
+
+  <p class="creator-earnings-note">
+    Payment processing and withdrawals will be connected in a later phase.
+  </p>
+</section>
+
+<div class="creator-guidance">
     <h3>Your Creator Workspace</h3>
     <p>
       SIMPO gives creators a place to contribute educational resources
