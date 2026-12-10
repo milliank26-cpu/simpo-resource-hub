@@ -355,7 +355,7 @@ async function loadCreatorPublications(account) {
       publish.type = "button";
       publish.textContent = "Publish";
       publish.dataset.publishDraft = item.id;
-      publish.disabled = !item.storage_path;
+      publish.disabled = false;
       publish.title = item.storage_path
         ? "Publish this draft"
         : "Upload and attach a file before publishing";
@@ -620,6 +620,7 @@ function setupCreatorCentre(account) {
   if (!isCreator) return;
 
   loadCreatorPublications(account);
+  setupCreatorPublicationEditing(account);
   setupCreatorEarnings(account);
   setupCreatorDraftManagement(account);
   $("refreshCreatorPublications").addEventListener("click", () =>
