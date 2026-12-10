@@ -273,7 +273,27 @@
         }
 
         renderProfile(profile);
+
+        // Record a public creator profile visit.
+        await db.rpc("simpo_track_creator_event", {
+          p_creator_user_id: profile.user_id,
+          p_event_type: "profile_view",
+          p_resource_id: null
+        });
+
         await loadPublications(db, profile.user_id);
+
+        // Record resource opening and download clicks.
+        $("resourceGrid").addEventListener("click", event => {
+          const link = event.target.closest("[data-event]");
+          if (!link) return;
+
+          db.rpc("simpo_track_creator_event", {
+            p_creator_user_id: profile.user_id,
+            p_event_type: link.dataset.event,
+            p_resource_id: link.dataset.resource
+          });
+        });
 
         const pageTitle = `${profile.display_name || "SIMPO Creator"} | SIMPO`;
         document.title = pageTitle;
@@ -315,7 +335,7 @@
       async function loadPublications(db, userId) {
         const { data, error } = await db
           .from("resources")
-          .select("title, description, file_url, content_type, cover_url, category, level, subject, resource_type, price, currency, is_free")
+          .select("id, title, description, file_url, content_type, cover_url, category, level, subject, resource_type, price, currency, is_free")
           .eq("creator_user_id", userId)
           .order("created_at", { ascending: false });
 
@@ -364,7 +384,8 @@
                   ${price ? " · " + price : ""}
                 </p>
                 ${fileURL
-                  ? `<a class="resource-action" href="${escapeHTML(fileURL)}" target="_blank" rel="noopener noreferrer">View publication</a>`
+                  ? `<a class="resource-action" href="${escapeHTML(fileURL)}" data-event="resource_view" data-resource="${escapeHTML(item.id)}" target="_blank" rel="noopener noreferrer">View publication</a>
+                     <a class="resource-action" style="margin-top:8px;" href="${escapeHTML(fileURL)}" data-event="download_click" data-resource="${escapeHTML(item.id)}" target="_blank" rel="noopener noreferrer" download>Download</a>`
                   : `<span class="resource-meta">Publication link unavailable</span>`}
               </div>
             </article>
