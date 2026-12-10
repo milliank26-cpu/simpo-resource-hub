@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#101827">
+  <title>SIMPO Creator</title>
+  <meta name="description" content="Discover books and learning resources published by SIMPO creators.">
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101827;
+      --panel: #192538;
+      --panel2: #202f45;
+      --text: #f4f7fb;
+      --muted: #a9b7c9;
+      --accent: #64d6b0;
+      --border: rgba(255,255,255,.09);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+    }
+
+    a { color: var(--accent); }
+
+    .container {
+      width: min(1080px, calc(100% - 36px));
+      margin: auto;
+    }
+
+    header {
+      padding: 22px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      color: var(--text);
+      font-weight: 800;
+      font-size: 23px;
+      text-decoration: none;
+      letter-spacing: 1px;
+    }
+
+    .hero {
+      padding: 65px 0 48px;
+      display: flex;
+      gap: 30px;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .avatar {
+      width: 145px;
+      height: 145px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: var(--panel2);
+      border: 3px solid var(--accent);
+      flex-shrink: 0;
+    }
+
+    .avatar-placeholder {
+      display: grid;
+      place-items: center;
+      font-size: 55px;
+      color: var(--accent);
+    }
+
+    h1 { font-size: clamp(30px, 5vw, 45px); margin: 0 0 5px; }
+    h2 { font-size: 25px; margin: 0 0 22px; }
+    .muted { color: var(--muted); }
+    .organisation { margin: 0 0 12px; color: var(--accent); }
+
+    .bio { max-width: 720px; white-space: pre-line; }
+
+    .expertise {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 17px;
+    }
+
+    .tag {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 30px;
+      font-size: 13px;
+    }
+
+    .profile-links { margin-top: 18px; }
+
+    main { padding: 42px 0 65px; }
+
+    .resource-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 20px;
+    }
+
+    .resource {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cover {
+      width: 100%;
+      height: 190px;
+      object-fit: cover;
+      background: var(--panel2);
+    }
+
+    .cover-placeholder {
+      height: 190px;
+      display: grid;
+      place-items: center;
+      background: var(--panel2);
+      color: var(--accent);
+      font-size: 42px;
+    }
+
+    .resource-content {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .resource h3 { margin: 0 0 8px; font-size: 18px; }
+    .resource p { color: var(--muted); font-size: 14px; }
+    .resource-meta { color: var(--muted); font-size: 12px; }
+
+    .resource-action {
+      display: inline-block;
+      text-decoration: none;
+      text-align: center;
+      background: var(--accent);
+      color: #10251f;
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-weight: 700;
+      margin-top: auto;
+    }
+
+    .message {
+      padding: 35px 20px;
+      background: var(--panel);
+      border-radius: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    footer {
+      padding: 25px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      .hero { flex-direction: column; align-items: flex-start; padding-top: 40px; }
+      .avatar { width: 115px; height: 115px; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="container">
+      <a class="brand" href="index.html">SIMPO</a>
+    </div>
+  </header>
+
+  <section class="container hero" id="profile">
+    <div id="avatarContainer" class="avatar avatar-placeholder">S</div>
+    <div>
+      <p class="muted">SIMPO CREATOR</p>
+      <h1 id="creatorName">Loading creator...</h1>
+      <p class="organisation" id="organisation"></p>
+      <p class="bio" id="bio"></p>
+      <div class="expertise" id="expertise"></div>
+      <div class="profile-links" id="profileLinks"></div>
+    </div>
+  </section>
+
+  <main class="container">
+    <h2>Published Books & Resources</h2>
+    <div id="resourceMessage" class="message">Loading publications...</div>
+    <div id="resourceGrid" class="resource-grid"></div>
+  </main>
+
+  <footer>
+    <div class="container">
+      Published with SIMPO · Human learning, empowered by technology.
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = id => document.getElementById(id);
+
+      const escapeHTML = value => String(value ?? "").replace(
+        /[&<>"']/g,
+        char => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;"
+        })[char]
+      );
+
+      const safeURL = value => {
+        try {
+          const url = new URL(value);
+          return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+        } catch {
+          return "";
+        }
+      };
+
+      const slug = new URLSearchParams(location.search).get("slug");
+
+      async function initialise() {
+        if (!window.supabase || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+          $("creatorName").textContent = "SIMPO is temporarily unavailable.";
+          return;
+        }
+
+        if (!slug) {
+          $("creatorName").textContent = "Creator profile";
+          $("resourceMessage").textContent =
+            "A creator profile link is required.";
+          return;
+        }
+
+        const db = window.supabase.createClient(
+          SUPABASE_URL,
+          SUPABASE_ANON_KEY
+        );
+
+        const { data: profile, error } = await db
+          .from("simpo_creator_profiles")
+          .select("user_id, display_name, bio, avatar_url, organisation, expertise, website_url, profile_slug, is_public")
+          .eq("profile_slug", slug)
+          .eq("is_public", true)
+          .maybeSingle();
+
+        if (error || !profile) {
+          $("creatorName").textContent = "Creator not found";
+          $("resourceMessage").textContent =
+            "This creator profile is unavailable or is not public.";
+          return;
+        }
+
+        renderProfile(profile);
+        await loadPublications(db, profile.user_id);
+
+        const pageTitle = `${profile.display_name || "SIMPO Creator"} | SIMPO`;
+        document.title = pageTitle;
+        document.querySelector('meta[name="description"]').content =
+          (profile.bio || "Explore books and learning resources on SIMPO.")
+            .slice(0, 155);
+      }
+
+      function renderProfile(profile) {
+        $("creatorName").textContent =
+          profile.display_name || "SIMPO Creator";
+
+        $("bio").textContent = profile.bio || "";
+        $("organisation").textContent = profile.organisation || "";
+
+        const avatarURL = safeURL(profile.avatar_url);
+
+        if (avatarURL) {
+          const img = document.createElement("img");
+          img.className = "avatar";
+          img.src = avatarURL;
+          img.alt = `${profile.display_name || "Creator"} profile picture`;
+          $("avatarContainer").replaceWith(img);
+          img.id = "avatarContainer";
+        }
+
+        $("expertise").innerHTML = (profile.expertise || [])
+          .map(item => `<span class="tag">${escapeHTML(item)}</span>`)
+          .join("");
+
+        const website = safeURL(profile.website_url);
+
+        if (website) {
+          $("profileLinks").innerHTML =
+            `<a href="${escapeHTML(website)}" target="_blank" rel="noopener noreferrer">Visit creator website</a>`;
+        }
+      }
+
+      async function loadPublications(db, userId) {
+        const { data, error } = await db
+          .from("resources")
+          .select("title, description, file_url, content_type, cover_url, category, level, subject, resource_type, price, currency, is_free")
+          .eq("creator_user_id", userId)
+          .order("created_at", { ascending: false });
+
+        if (error) {
+          $("resourceMessage").textContent =
+            "We could not load this creator's publications.";
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          $("resourceMessage").textContent =
+            "This creator has not published any resources yet.";
+          return;
+        }
+
+        $("resourceMessage").hidden = true;
+
+        $("resourceGrid").innerHTML = data.map(item => {
+          const fileURL = safeURL(item.file_url);
+          const coverURL = safeURL(item.cover_url);
+          const type = item.content_type || item.resource_type || "Resource";
+          const description = item.description || "";
+          const subject = item.subject || item.category || "";
+          const level = item.level || "";
+
+          const cover = coverURL
+            ? `<img class="cover" src="${escapeHTML(coverURL)}" alt="${escapeHTML(item.title)} cover" loading="lazy">`
+            : `<div class="cover-placeholder">SIMPO</div>`;
+
+          const price = item.is_free === true
+            ? "Free"
+            : item.price != null
+              ? `${escapeHTML(item.currency || "")} ${escapeHTML(item.price)}`
+              : "";
+
+          return `
+            <article class="resource">
+              ${cover}
+              <div class="resource-content">
+                <p class="resource-meta">${escapeHTML(type)}</p>
+                <h3>${escapeHTML(item.title || "Untitled publication")}</h3>
+                <p>${escapeHTML(description)}</p>
+                <p class="resource-meta">
+                  ${escapeHTML(subject)}
+                  ${level ? " · " + escapeHTML(level) : ""}
+                  ${price ? " · " + price : ""}
+                </p>
+                ${fileURL
+                  ? `<a class="resource-action" href="${escapeHTML(fileURL)}" target="_blank" rel="noopener noreferrer">View publication</a>`
+                  : `<span class="resource-meta">Publication link unavailable</span>`}
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      initialise().catch(error => {
+        console.error("Creator page error:", error);
+        $("creatorName").textContent = "Unable to load creator profile.";
+        $("resourceMessage").textContent =
+          "Please try again later.";
+      });
+    })();
+  </script>
+</body>
+</html>
