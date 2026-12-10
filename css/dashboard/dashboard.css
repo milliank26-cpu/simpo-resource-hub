@@ -1300,3 +1300,49 @@ async function initialise() {
 .creator-account-settings button {
   margin-top: 12px;
 }
+
+/* Creator Account Settings */
+.creator-settings-panel {
+  margin-top: 24px;
+  padding: 22px;
+  border: 1px solid var(--border-color, #888);
+  border-radius: 14px;
+  background: var(--card-background, transparent);
+}
+.creator-settings-panel h2,
+.creator-settings-panel h3 { margin-top: 0; }
+.creator-settings-panel form,
+.creator-settings-group {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.creator-settings-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.creator-settings-panel select {
+  width: 100%;
+  max-width: 420px;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-color, #888);
+  border-radius: 8px;
+  background: var(--input-background, transparent);
+  color: inherit;
+}
+.creator-settings-panel button {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#creatorSettingsMessage,
+#creatorPasswordMessage {
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
+@media(max-width:600px) {
+  .creator-settings-panel { padding: 15px; }
+}
