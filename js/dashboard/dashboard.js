@@ -302,75 +302,114 @@ function setupSuperAdminNavigation(account) {
 
 
 
-async function loadCreatorPublications(account) {
-  const body = $("creatorPublicationsBody");
-  const message = $("creatorPublicationsMessage");
-  const button = $("refreshCreatorPublications");
 
-  if (!account || !account.user_id) {
-    message.textContent = "Creator account information is unavailable.";
+async function loadCreatorPublications(account) {
+  const body = document.getElementById("creatorPublicationsBody");
+  const message = document.getElementById("creatorPublicationsMessage");
+  if (!body) return;
+
+  body.replaceChildren();
+  if (message) message.textContent = "Loading publications...";
+
+  const { data, error } = await client
+    .from("simpo_content_items")
+    .select("id,title,description,content_type,status,created_at")
+    .eq("creator_user_id", account.user_id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    if (message) message.textContent = "Unable to load publications: " + error.message;
     return;
   }
 
-  button.disabled = true;
-  message.textContent = "Loading your publications...";
-  body.replaceChildren();
+  const items = data || [];
 
-  try {
-    const { data, error } = await client
-      .from("simpo_content_items")
-      .select("id,title,description,content_type,status,created_at")
-      .eq("creator_user_id", account.user_id)
-      .order("created_at", { ascending: false });
+  for (const item of items) {
+    const tr = document.createElement("tr");
 
-    if (error) throw error;
+    const values = [
+      item.title || "Untitled",
+      item.content_type || "Resource",
+      item.status || "Unknown",
+      item.created_at ? new Date(item.created_at).toLocaleDateString() : "—"
+    ];
 
-    if (!data || data.length === 0) {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 4;
-      cell.textContent = "You have no registered publications yet.";
-      row.appendChild(cell);
-      body.appendChild(row);
-      message.textContent = "Your publication workspace is ready.";
+    values.forEach(value => {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    });
+
+    const actionCell = document.createElement("td");
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+    editButton.dataset.editPublication = item.id;
+    editButton.dataset.title = item.title || "";
+    editButton.dataset.description = item.description || "";
+    editButton.className = "creator-edit-publication";
+    actionCell.appendChild(editButton);
+    tr.appendChild(actionCell);
+
+    body.appendChild(tr);
+  }
+
+  if (message) {
+    message.textContent = items.length
+      ? `${items.length} publication(s) found.`
+      : "You have not published any resources yet.";
+  }
+}
+
+
+
+function setupCreatorPublicationEditing(account) {
+  const body = document.getElementById("creatorPublicationsBody");
+  if (!body || body.dataset.editBound === "true") return;
+
+  body.dataset.editBound = "true";
+
+  body.addEventListener("click", async event => {
+    const button = event.target.closest("[data-edit-publication]");
+    if (!button) return;
+
+    const id = button.dataset.editPublication;
+    const title = window.prompt("Publication title:", button.dataset.title);
+    if (title === null) return;
+
+    const description = window.prompt(
+      "Publication description:",
+      button.dataset.description
+    );
+    if (description === null) return;
+
+    if (!title.trim()) {
+      window.alert("A publication title is required.");
       return;
     }
 
-    data.forEach(item => {
-      const row = document.createElement("tr");
+    button.disabled = true;
+    button.textContent = "Saving...";
 
-      const title = document.createElement("td");
-      title.textContent = item.title || "Untitled publication";
+    const { error } = await client
+      .from("simpo_content_items")
+      .update({
+        title: title.trim(),
+        description: description.trim()
+      })
+      .eq("id", id)
+      .eq("creator_user_id", account.user_id);
 
-      const type = document.createElement("td");
-      type.textContent = item.content_type || "Resource";
+    if (error) {
+      window.alert("Could not save publication: " + error.message);
+      button.disabled = false;
+      button.textContent = "Edit";
+      return;
+    }
 
-      const status = document.createElement("td");
-      status.textContent = (item.status || "unknown")
-        .replaceAll("_", " ");
-
-      const date = document.createElement("td");
-      date.textContent = item.created_at
-        ? new Date(item.created_at).toLocaleDateString()
-        : "—";
-
-      row.append(title, type, status, date);
-      body.appendChild(row);
-    });
-
-    message.textContent = `${data.length} publication(s) found.`;
-  } catch (error) {
-    message.textContent =
-      error.message || "Unable to load your publications.";
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-    cell.colSpan = 4;
-    cell.textContent = "Publications could not be loaded.";
-    row.appendChild(cell);
-    body.appendChild(row);
-  } finally {
-    button.disabled = false;
-  }
+    await loadCreatorPublications(account);
+  setupCreatorPublicationEditing(account);
+  });
 }
 
 function setupCreatorCentre(account) {
