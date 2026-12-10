@@ -525,38 +525,51 @@ async function loadCreatorEarnings(account) {
   const body = $("creatorTransactionsBody");
   if (!message || !body) return;
 
-  message.textContent = "Loading earnings...";
+  message.textContent = "Loading financial records...";
   body.replaceChildren();
 
   try {
     const { data, error } = await client.rpc(
-      "simpo_creator_earnings_summary"
+      "simpo_creator_financial_overview"
     );
 
     if (error) throw error;
 
     const summary = data || {};
-    const currency = summary.currency || "UGX";
+    const currencies = Array.isArray(summary.currencies)
+      ? summary.currencies : [];
 
-    const money = (amount, code = currency) => {
+    const money = (amount, currency) => {
       const value = Number(amount || 0);
       try {
         return new Intl.NumberFormat(undefined, {
           style: "currency",
-          currency: code,
+          currency: currency || "UGX",
           maximumFractionDigits: 2
         }).format(value);
       } catch {
-        return code + " " + value.toLocaleString();
+        return (currency || "UGX") + " " + value.toLocaleString();
       }
     };
 
+    const formatBreakdown = (key) => {
+      if (!currencies.length) return "0";
+
+      return currencies.map(item =>
+        money(item[key], item.currency)
+      ).join(" | ");
+    };
+
+    const totalSales = currencies.reduce(
+      (sum, item) => sum + Number(item.total_sales || 0), 0
+    );
+
     const values = {
-      creatorGrossSales: money(summary.gross_sales),
-      creatorPlatformFees: money(summary.platform_fees),
-      creatorTotalEarnings: money(summary.total_earnings),
-      creatorConfirmedSales: Number(summary.confirmed_sales || 0).toLocaleString(),
-      creatorPendingSales: Number(summary.pending_sales || 0).toLocaleString()
+      creatorGrossSales: formatBreakdown("gross_revenue"),
+      creatorPlatformFees: formatBreakdown("platform_fees"),
+      creatorTotalEarnings: formatBreakdown("creator_earnings"),
+      creatorConfirmedSales: totalSales.toLocaleString(),
+      creatorPendingSales: formatBreakdown("pending_payout")
     };
 
     Object.entries(values).forEach(([id, value]) => {
@@ -564,20 +577,34 @@ async function loadCreatorEarnings(account) {
       if (element) element.textContent = value;
     });
 
+    const pendingLabel = document.querySelector(
+      'label[for="creatorPendingSales"]'
+    );
+    if (pendingLabel) pendingLabel.textContent = "Pending payouts";
+
     const sales = Array.isArray(summary.recent_sales)
       ? summary.recent_sales : [];
 
     if (!sales.length) {
-      message.textContent = "No transactions recorded yet.";
+      message.textContent =
+        "No sales recorded yet. Your verified transactions will appear here.";
       return;
     }
 
     sales.forEach(sale => {
       const row = document.createElement("tr");
+
+      const status = [
+        sale.payment_status || "Pending",
+        sale.payout_status
+          ? "Payout: " + sale.payout_status
+          : ""
+      ].filter(Boolean).join(" · ");
+
       const cells = [
-        sale.title || "Untitled publication",
-        money(sale.amount, sale.currency || currency),
-        sale.status || "Pending",
+        sale.resource_title || "Untitled publication",
+        money(sale.gross_amount, sale.currency),
+        status,
         sale.created_at
           ? new Date(sale.created_at).toLocaleDateString()
           : "—"
@@ -592,10 +619,14 @@ async function loadCreatorEarnings(account) {
       body.appendChild(row);
     });
 
-    message.textContent = "Your recent transactions are displayed below.";
-  } catch (error) {
     message.textContent =
-      "Unable to load earnings: " + (error.message || "Unknown error");
+      "Showing your " + sales.length + " most recent financial records.";
+
+  } catch (error) {
+    console.error("Creator earnings error:", error);
+    message.textContent =
+      "Unable to load financial records: " +
+      (error.message || "Unknown error");
   }
 }
 
@@ -609,7 +640,6 @@ function setupCreatorEarnings(account) {
 
   loadCreatorEarnings(account);
 }
-
 
 async function loadCreatorProfile(account) {
   const form = $("creatorProfileForm");
