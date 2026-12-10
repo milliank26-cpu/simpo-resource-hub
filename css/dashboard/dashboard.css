@@ -941,3 +941,152 @@ async function initialise() {
   }
 }
 
+
+
+/* SIMPO Creator Centre */
+.creator-nav {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  padding: 13px 0;
+  margin-bottom: 22px;
+  border-bottom: 1px solid #293247;
+  background: #0d1422;
+}
+
+.creator-nav[hidden] {
+  display: none !important;
+}
+
+.creator-nav a,
+.creator-action-link {
+  display: inline-block;
+  padding: 10px 15px;
+  border-radius: 9px;
+  background: #5268ed;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: .88rem;
+  white-space: nowrap;
+}
+
+.creator-nav a {
+  background: #151d2d;
+  border: 1px solid #293247;
+  color: #dce4f5;
+}
+
+.creator-nav a:hover,
+.creator-action-link:hover {
+  background: #6579ff;
+  color: #fff;
+}
+
+.creator-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-bottom: 24px;
+}
+
+.creator-heading h2 {
+  margin: 5px 0;
+}
+
+.creator-heading .eyebrow {
+  color: #8295ff;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.creator-status {
+  padding: 9px 13px;
+  border: 1px solid #34466a;
+  border-radius: 20px;
+  color: #aebcfb;
+  font-size: .82rem;
+}
+
+.creator-action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.creator-action-card,
+.creator-guidance {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #293247;
+  border-radius: 14px;
+  background: #151d2d;
+}
+
+.creator-action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.creator-action-card h3,
+.creator-guidance h3 {
+  margin: 0;
+  color: #f4f6fb;
+}
+
+.creator-action-card p,
+.creator-guidance p {
+  color: #aeb8ca;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.creator-card-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: #25345a;
+  color: #aebcfb;
+  font-size: 1.5rem;
+}
+
+.creator-action-link {
+  margin-top: auto;
+}
+
+.creator-card-message {
+  font-size: .85rem;
+}
+
+.creator-guidance {
+  margin-top: 20px;
+}
+
+#creatorCentre {
+  scroll-margin-top: 90px;
+}
+
+@media (max-width: 850px) {
+  .creator-action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .creator-action-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .creator-action-card,
+  .creator-guidance {
+    padding: 17px;
+  }
+}
+

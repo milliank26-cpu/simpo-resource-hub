@@ -300,6 +300,26 @@ function setupSuperAdminNavigation(account) {
   });
 }
 
+
+function setupCreatorCentre(account) {
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isCreator = roles.includes("creator");
+
+  $("creatorNavigation").hidden = !isCreator;
+  $("creatorCentre").hidden = !isCreator;
+
+  if (!isCreator) return;
+
+  $("creatorNavigation").querySelectorAll('a[href^="#"]').forEach(link => {
+    link.addEventListener("click", event => {
+      const target = document.querySelector(link.getAttribute("href"));
+      if (!target) return;
+      event.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+}
+
 async function loadPlatformOverview() {
     const message = $("overviewMessage");
     const button = $("refreshOverview");
@@ -847,6 +867,7 @@ async function initialise() {
       }
 
       renderCentre(result.account);
+  setupCreatorCentre(result.account);
     setupPublishingOversight(result.account);
     setupPlatformSettings(result.account);
       setupSuperAdminNavigation(result.account);
