@@ -513,27 +513,7 @@ function setupCreatorDraftManagement(account) {
 
       if (publishButton) {
         const id = publishButton.dataset.publishDraft;
-
-        if (!window.confirm("Publish this draft?")) return;
-
-        publishButton.disabled = true;
-
-        const { error } = await client
-          .from("simpo_content_items")
-          .update({ status: "published" })
-          .eq("id", id)
-          .eq("creator_user_id", account.user_id)
-          .eq("status", "draft")
-          .not("storage_path", "is", null)
-          .neq("storage_path", "");
-
-        if (error) {
-          window.alert("Could not publish draft: " + error.message);
-          publishButton.disabled = false;
-          return;
-        }
-
-        await loadCreatorPublications(account);
+        window.location.href = "index.html?draft=" + encodeURIComponent(id);
       }
     });
   }

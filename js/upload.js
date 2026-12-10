@@ -1,6 +1,5 @@
-// ==========================================
-// 1. DOM ELEMENT REFERENCES
-// ==========================================
+
+// SIMPO Creator Upload and Draft Publishing
 const uploadForm = document.getElementById("uploadForm");
 const fileInput = document.getElementById("fileInput");
 const submitBtn = document.getElementById("submitBtn");
@@ -8,162 +7,233 @@ const statusDiv = document.getElementById("uploadStatus");
 const promptText = document.getElementById("fileTextPrompt");
 const fileNameDisplay = document.getElementById("chosenFileName");
 
-// ==========================================
-// 2. LIVE FILE CHOICE STATE LISTENER
-// ==========================================
-fileInput.addEventListener("change", (e) => {
-  const selectedFile = e.target.files[0];
+if (!window.supabase || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  if (statusDiv) statusDiv.textContent = "Upload service is unavailable.";
+  throw new Error("Supabase configuration is unavailable.");
+}
 
-  if (selectedFile) {
-    fileNameDisplay.innerText = `📄 Selected: ${selectedFile.name}`;
+const uploadClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+const draftId = new URLSearchParams(window.location.search).get("draft");
+let selectedDraft = null;
+
+function setUploadStatus(message, type = "status") {
+  if (!statusDiv) return;
+  statusDiv.className = type;
+  statusDiv.textContent = message;
+}
+
+fileInput?.addEventListener("change", () => {
+  const file = fileInput.files?.[0];
+
+  if (file) {
+    fileNameDisplay.textContent = `📄 Selected: ${file.name}`;
     fileNameDisplay.style.display = "block";
-    if (promptText) promptText.innerText = "Change selected file";
+    if (promptText) promptText.textContent = "Change selected file";
   } else {
     fileNameDisplay.style.display = "none";
-    if (promptText) promptText.innerText = "Click to select file from device";
+    if (promptText) promptText.textContent = "Click to select file from device";
   }
 });
 
-// ==========================================
-// 3. SECURE FORM SUBMISSION EVENT
-// ==========================================
-uploadForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
+async function loadSelectedDraft() {
+  if (!draftId) return;
 
-  // Extract Form Data
-  const title = document.getElementById("title").value.trim();
-  const category = document.getElementById("category").value;
-  const description = document.getElementById("description").value.trim();
-  const level = document.getElementById("level").value;
-  const author = document.getElementById("author").value.trim();
-  const doi = document.getElementById("doi")
-    ? document.getElementById("doi").value.trim()
-    : "";
+  setUploadStatus("Loading your draft...");
 
-  const file = fileInput.files[0];
+  const { data: sessionData, error: sessionError } =
+    await uploadClient.auth.getSession();
+
+  const user = sessionData?.session?.user;
+  if (sessionError || !user) {
+    setUploadStatus("Please sign in before editing a draft.", "status error");
+    return;
+  }
+
+  const { data, error } = await uploadClient
+    .from("simpo_content_items")
+    .select("id,title,description,category,level,author,doi,status")
+    .eq("id", draftId)
+    .eq("creator_user_id", user.id)
+    .eq("status", "draft")
+    .single();
+
+  if (error || !data) {
+    setUploadStatus("Draft not found or you do not have permission to edit it.", "status error");
+    return;
+  }
+
+  selectedDraft = data;
+
+  const fields = {
+    title: data.title,
+    description: data.description,
+    category: data.category,
+    level: data.level,
+    author: data.author,
+    doi: data.doi
+  };
+
+  Object.entries(fields).forEach(([id, value]) => {
+    const field = document.getElementById(id);
+    if (field && value != null) field.value = value;
+  });
+
+  setUploadStatus("Draft loaded. Choose a file to publish it.");
+}
+
+loadSelectedDraft().catch(error => {
+  console.error(error);
+  setUploadStatus("Could not load draft: " + error.message, "status error");
+});
+
+uploadForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const title = document.getElementById("title")?.value.trim() || "";
+  const category = document.getElementById("category")?.value || "";
+  const description = document.getElementById("description")?.value.trim() || "";
+  const level = document.getElementById("level")?.value || "";
+  const author = document.getElementById("author")?.value.trim() || "";
+  const doi = document.getElementById("doi")?.value.trim() || "";
+  const file = fileInput?.files?.[0];
+
+  if (!title) {
+    setUploadStatus("Please enter a title.", "status error");
+    return;
+  }
+
   if (!file) {
-    statusDiv.className = "status error";
-    statusDiv.innerText = "Please select a file to upload.";
+    setUploadStatus("Please select a file to upload.", "status error");
     return;
   }
 
-  // File Validation Rules
-  const MAX_FILE_SIZE_MB = 15;
-  const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
-  const ALLOWED_EXTENSIONS = [
-    "pdf",
-    "doc",
-    "docx",
-    "xls",
-    "xlsx",
-    "csv",
-    "txt",
-  ];
-  const fileExtension = file.name.split(".").pop().toLowerCase();
+  const maxSize = 15 * 1024 * 1024;
+  const allowed = ["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt"];
+  const extension = file.name.split(".").pop().toLowerCase();
 
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    statusDiv.className = "status error";
-    statusDiv.innerText = `❌ File too large! Max is ${MAX_FILE_SIZE_MB}MB.`;
+  if (file.size > maxSize) {
+    setUploadStatus("File too large. Maximum size is 15MB.", "status error");
     return;
   }
 
-  if (!ALLOWED_EXTENSIONS.includes(fileExtension)) {
-    statusDiv.className = "status error";
-    statusDiv.innerText = `❌ Invalid file type! Allowed: ${ALLOWED_EXTENSIONS.join(", ").toUpperCase()}`;
+  if (!allowed.includes(extension)) {
+    setUploadStatus("Unsupported file type.", "status error");
     return;
   }
 
-  // Lock UI Controls
   submitBtn.disabled = true;
-  statusDiv.className = "status";
-  statusDiv.innerText = "Uploading file to storage...";
+  setUploadStatus("Checking your account...");
 
-  let uniqueFileName = ""; // Stored outside block scope for potential catch block operations
+  let uploadedPath = null;
 
   try {
-    uniqueFileName = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExtension}`;
+    const { data: sessionData, error: sessionError } =
+      await uploadClient.auth.getSession();
 
-    // A. Upload physical file binary to cloud storage bucket
-    const storageUrl = `${SUPABASE_URL}/storage/v1/object/Files/${uniqueFileName}`;
-    const storageResponse = await fetch(storageUrl, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Content-Type": file.type || "application/octet-stream",
-      },
-      body: file,
-    });
+    if (sessionError) throw sessionError;
 
-    if (!storageResponse.ok) {
-      const errData = await storageResponse.json();
-      throw new Error(errData.message || "Storage upload failed");
-    }
+    const session = sessionData?.session;
+    if (!session) throw new Error("Please sign in before uploading.");
 
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/Files/${uniqueFileName}`;
-    statusDiv.innerText = "Saving file details to database...";
+    if (selectedDraft) {
+      const { data: currentDraft, error: draftError } = await uploadClient
+        .from("simpo_content_items")
+        .select("id")
+        .eq("id", selectedDraft.id)
+        .eq("creator_user_id", session.user.id)
+        .eq("status", "draft")
+        .single();
 
-    // B. Write relational metadata entries to resources index
-    const dbUrl = `${SUPABASE_URL}/rest/v1/resources`;
-    const dbResponse = await fetch(dbUrl, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-        Prefer: "return=minimal",
-      },
-      body: JSON.stringify({
-        title: title,
-        category: category,
-        description: description,
-        file_url: publicUrl,
-        file_size: file.size,
-        level: level,
-        author: author,
-        doi: doi || null,
-      }),
-    });
-
-    if (!dbResponse.ok) {
-      const errData = await dbResponse.json();
-      throw new Error(errData.message || "Database insert failed");
-    }
-
-    // Success State Reset Loops
-    statusDiv.className = "status success";
-    statusDiv.innerText = "🎉 Academic resource uploaded successfully!";
-    uploadForm.reset();
-
-    // UI Label Reset Adjustments
-    fileNameDisplay.style.display = "none";
-    if (promptText) promptText.innerText = "Click to select file from device";
-
-    if (typeof loadResources === "function") {
-      loadResources();
-    }
-  } catch (error) {
-    console.error(error);
-    statusDiv.className = "status error";
-    statusDiv.innerText = `Error: ${error.message}`;
-
-    // CHALLENGE FIX: Attempt cleanup if DB storage registration breaks mid-flight
-    if (uniqueFileName && error.message.includes("Database")) {
-      try {
-        await fetch(
-          `${SUPABASE_URL}/storage/v1/object/Files/${uniqueFileName}`,
-          {
-            method: "DELETE",
-            headers: {
-              apikey: SUPABASE_ANON_KEY,
-              Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-            },
-          },
-        );
-      } catch (cleanupError) {
-        console.error("Orphaned storage element cleanup failed:", cleanupError);
+      if (draftError || !currentDraft) {
+        throw new Error("This draft is no longer available for publishing.");
       }
     }
+
+    const uniqueFileName =
+      `${session.user.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+
+    setUploadStatus("Uploading document...");
+
+    const { error: storageError } = await uploadClient.storage
+      .from("Files")
+      .upload(uniqueFileName, file, {
+        contentType: file.type || "application/octet-stream",
+        upsert: false
+      });
+
+    if (storageError) throw storageError;
+    uploadedPath = uniqueFileName;
+
+    const { data: publicData } = uploadClient.storage
+      .from("Files")
+      .getPublicUrl(uniqueFileName);
+
+    const publicUrl = publicData.publicUrl;
+
+    setUploadStatus("Publishing your resource...");
+
+    const resource = {
+      title,
+      category,
+      description,
+      file_url: publicUrl,
+      file_size: file.size,
+      level,
+      author,
+      doi: doi || null
+    };
+
+    if (selectedDraft) {
+      resource.simpo_content_item_id = selectedDraft.id;
+    }
+
+    const { error: resourceError } = await uploadClient
+      .from("resources")
+      .insert(resource);
+
+    if (resourceError) throw resourceError;
+
+    uploadedPath = null;
+
+    setUploadStatus(
+      selectedDraft
+        ? "Your draft has been published successfully!"
+        : "Academic resource uploaded successfully!",
+      "status success"
+    );
+
+    uploadForm.reset();
+    if (fileNameDisplay) fileNameDisplay.style.display = "none";
+    if (promptText) promptText.textContent = "Click to select file from device";
+
+    if (typeof loadResources === "function") {
+      await loadResources();
+    }
+
+    if (selectedDraft) {
+      selectedDraft = null;
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
+  } catch (error) {
+    console.error("SIMPO upload error:", error);
+
+    if (uploadedPath) {
+      const { error: cleanupError } = await uploadClient.storage
+        .from("Files")
+        .remove([uploadedPath]);
+
+      if (cleanupError) {
+        console.error("Storage cleanup failed:", cleanupError);
+      }
+    }
+
+    setUploadStatus("Upload failed: " + error.message, "status error");
+
   } finally {
     submitBtn.disabled = false;
   }
