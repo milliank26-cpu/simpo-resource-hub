@@ -610,7 +610,78 @@ function setupCreatorEarnings(account) {
   loadCreatorEarnings(account);
 }
 
+
+async function loadCreatorProfile(account) {
+  const form = $("creatorProfileForm");
+  if (!form) return;
+
+  const message = $("creatorProfileMessage");
+  const userId = account?.user?.id || account?.id;
+
+  if (!userId) {
+    if (message) message.textContent = "Creator account information unavailable.";
+    return;
+  }
+
+  const { data, error } = await client
+    .from("simpo_creator_profiles")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) {
+    if (message) message.textContent = error.message;
+    return;
+  }
+
+  const fields = {
+    creatorDisplayName: data?.display_name,
+    creatorBio: data?.bio,
+    creatorOrganisation: data?.organisation,
+    creatorExpertise: data?.expertise?.join(", "),
+    creatorWebsite: data?.website_url,
+    creatorProfileSlug: data?.profile_slug,
+    creatorAvatar: data?.avatar_url
+  };
+
+  Object.entries(fields).forEach(([id, val]) => {
+    if ($(id) && val != null) $(id).value = val;
+  });
+
+  if ($("creatorProfilePublic")) {
+    $("creatorProfilePublic").checked = data?.is_public !== false;
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const payload = {
+      user_id: userId,
+      display_name: $("creatorDisplayName").value.trim(),
+      bio: $("creatorBio").value.trim(),
+      organisation: $("creatorOrganisation").value.trim(),
+      expertise: $("creatorExpertise").value
+        .split(",").map(v => v.trim()).filter(Boolean),
+      website_url: $("creatorWebsite").value.trim() || null,
+      profile_slug: $("creatorProfileSlug").value.trim().toLowerCase() || null,
+      avatar_url: $("creatorAvatar").value.trim() || null,
+      is_public: $("creatorProfilePublic").checked
+    };
+
+    const { error: saveError } = await client
+      .from("simpo_creator_profiles")
+      .upsert(payload, { onConflict: "user_id" });
+
+    if (message) {
+      message.textContent = saveError
+        ? "Could not save profile: " + saveError.message
+        : "Creator profile saved successfully.";
+    }
+  }, { once: true });
+}
+
 function setupCreatorCentre(account) {
+  loadCreatorProfile(account);
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
 
