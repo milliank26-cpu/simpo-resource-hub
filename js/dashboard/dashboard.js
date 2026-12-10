@@ -280,6 +280,59 @@ async function loadAccountDirectory(search = "") {
     loadAccountDirectory($("accountSearch").value);
   });
 
+  async function loadPlatformOverview() {
+    const message = $("overviewMessage");
+    const button = $("refreshOverview");
+
+    button.disabled = true;
+    message.textContent = "Loading platform statistics...";
+
+    try {
+      const { data, error } = await client.rpc(
+        "simpo_admin_platform_overview"
+      );
+
+      if (error) throw error;
+      if (!data || typeof data !== "object") {
+        throw new Error("Platform statistics were not returned.");
+      }
+
+      const statistics = {
+        overviewTotal: data.total_accounts,
+        overviewActive: data.active_accounts,
+        overviewSuspended: data.suspended_accounts,
+        overviewStudents: data.students,
+        overviewCreators: data.creators,
+        overviewAdmins: data.administrators,
+        overviewSuperAdmins: data.super_admins
+      };
+
+      Object.entries(statistics).forEach(([id, value]) => {
+        $(id).textContent = Number(value || 0).toLocaleString();
+      });
+
+      message.textContent = "Platform statistics updated successfully.";
+    } catch (error) {
+      message.textContent =
+        error.message || "Unable to load platform statistics.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function setupPlatformOverview(account) {
+    const isSuperAdmin =
+      Array.isArray(account.roles) &&
+      account.roles.includes("super_admin");
+
+    $("platformOverview").hidden = !isSuperAdmin;
+
+    if (!isSuperAdmin) return;
+
+    $("refreshOverview").addEventListener("click", loadPlatformOverview);
+    loadPlatformOverview();
+  }
+
   function setupAccountDirectory(account) {
     const section = $("accountDirectory");
     const roles = Array.isArray(account.roles) ? account.roles : [];
@@ -414,6 +467,7 @@ async function initialise() {
       }
 
       renderCentre(result.account);
+      setupPlatformOverview(result.account);
       setupAccountDirectory(result.account);
       setupRoleGovernance(result.account);
       message.textContent = "";

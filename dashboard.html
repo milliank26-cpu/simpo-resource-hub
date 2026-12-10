@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#070a13">
+  <title>SIMPO | Your Centre</title>
+  <link rel="stylesheet" href="css/dashboard/dashboard.css">
+</head>
+<body>
+  <main class="dashboard-shell">
+    <header class="dashboard-header">
+      <a class="brand" href="index.html">SIMPO<span>.</span></a>
+      <button id="signOutButton" class="signout-button" type="button">
+        Sign out
+      </button>
+    </header>
+
+    <section class="welcome-section">
+      <p class="eyebrow">YOUR SIMPO WORKSPACE</p>
+      <h1 id="centreTitle">Your Centre</h1>
+      <p id="welcomeText">Loading your account...</p>
+      <span id="roleLabel" class="role-label"></span>
+    </section>
+
+    <section class="workspace-section">
+      <h2 id="workspaceTitle">Your workspace</h2>
+      <div id="workspaceGrid" class="workspace-grid"></div>
+    </section>
+
+    
+<section id="platformOverview" class="workspace-section" hidden>
+  <div class="overview-heading">
+    <div>
+      <p class="eyebrow">PLATFORM INTELLIGENCE</p>
+      <h2>Platform Overview</h2>
+      <p>A live snapshot of SIMPO accounts and platform membership.</p>
+    </div>
+    <button id="refreshOverview" type="button">Refresh overview</button>
+  </div>
+
+  <p id="overviewMessage" class="dashboard-message"
+     role="status" aria-live="polite"></p>
+
+  <div class="overview-grid">
+    <article class="overview-card">
+      <span>Total Accounts</span>
+      <strong id="overviewTotal">—</strong>
+    </article>
+    <article class="overview-card">
+      <span>Active Accounts</span>
+      <strong id="overviewActive">—</strong>
+    </article>
+    <article class="overview-card">
+      <span>Suspended Accounts</span>
+      <strong id="overviewSuspended">—</strong>
+    </article>
+    <article class="overview-card">
+      <span>Students</span>
+      <strong id="overviewStudents">—</strong>
+    </article>
+    <article class="overview-card">
+      <span>Creators</span>
+      <strong id="overviewCreators">—</strong>
+    </article>
+    <article class="overview-card">
+      <span>Administrators</span>
+      <strong id="overviewAdmins">—</strong>
+    </article>
+    <article class="overview-card">
+      <span>Super Admins</span>
+      <strong id="overviewSuperAdmins">—</strong>
+    </article>
+  </div>
+</section>
+
+<section id="roleGovernance" class="workspace-section" hidden>
+  <h2>Role Governance</h2>
+  <p>Assign or revoke access roles for registered SIMPO accounts.</p>
+
+  <p id="selectedAccountDetails" role="status">No account selected.</p>
+  <form id="roleGovernanceForm">
+    <label for="roleTargetUser">Target account UUID</label>
+    <input id="roleTargetUser" type="text"
+      placeholder="Select an account from the directory" readonly required>
+
+    <label for="roleSelection">Select role</label>
+    <select id="roleSelection" required>
+      <option value="student">Student</option>
+      <option value="creator">Creator</option>
+      <option value="admin">Administrator</option>
+      <option value="super_admin">Super Admin</option>
+    </select>
+
+    <button type="button" id="assignRoleButton">Assign role</button>
+    <button type="button" id="revokeRoleButton">Revoke role</button>
+  </form>
+
+  <p id="roleGovernanceMessage" role="status"
+    aria-live="polite"></p>
+</section>
+
+<section id="accountDirectory" class="workspace-section" hidden>
+      <h2>Account Directory</h2>
+      <p>View and search registered SIMPO accounts.</p>
+
+      <form id="accountSearchForm" class="account-search">
+        <label for="accountSearch">Search accounts</label>
+        <input
+          id="accountSearch"
+          type="search"
+          placeholder="Name, username, email or user ID"
+          autocomplete="off"
+        >
+        <button type="submit">Search</button>
+        <button id="refreshAccounts" type="button">Refresh</button>
+      </form>
+
+      <p id="accountDirectoryMessage"
+         class="dashboard-message"
+         role="status"
+         aria-live="polite"></p>
+
+      <div class="account-table-wrap">
+        <table class="account-table">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th>Email</th>
+              <th>Roles</th>
+              <th>Status</th>
+              <th>Registered</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="accountTableBody">
+            <tr><td colspan="6">Account directory is loading.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p id="dashboardMessage" class="dashboard-message"
+       role="status" aria-live="polite"></p>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/auth/access.js"></script>
+  <script src="js/dashboard/dashboard.js"></script>
+</body>
+</html>

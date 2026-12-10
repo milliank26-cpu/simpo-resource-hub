@@ -1,0 +1,285 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #070a13;
+  color: #f4f6fb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at top right, #17213b 0, transparent 42%),
+    #070a13;
+}
+
+button, a {
+  font: inherit;
+}
+
+.dashboard-shell {
+  width: min(1100px, calc(100% - 36px));
+  margin: 0 auto;
+  padding: 24px 0 60px;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 28px;
+  border-bottom: 1px solid #20283a;
+}
+
+.brand {
+  color: #fff;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  text-decoration: none;
+}
+
+.brand span {
+  color: #7c9cff;
+}
+
+.signout-button {
+  padding: 10px 17px;
+  color: #e5eaff;
+  background: #151d30;
+  border: 1px solid #34415c;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.signout-button:hover {
+  background: #202c45;
+}
+
+.welcome-section {
+  padding: 65px 0 42px;
+}
+
+.eyebrow {
+  color: #91a9ff;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 2px;
+}
+
+.welcome-section h1 {
+  margin: 12px 0;
+  font-size: clamp(32px, 6vw, 48px);
+  letter-spacing: -1.8px;
+}
+
+#welcomeText {
+  color: #aab5ca;
+  line-height: 1.7;
+}
+
+.role-label {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 7px 12px;
+  color: #cbd6ff;
+  background: #17213a;
+  border: 1px solid #34466f;
+  border-radius: 30px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.workspace-section h2 {
+  margin: 0 0 20px;
+  font-size: 20px;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.workspace-card {
+  min-height: 145px;
+  padding: 23px;
+  background: linear-gradient(145deg, #151e31, #101625);
+  border: 1px solid #27334a;
+  border-radius: 15px;
+}
+
+.workspace-card h3 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.workspace-card p {
+  margin: 0;
+  color: #aab5ca;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.card-status {
+  display: inline-block;
+  margin-top: 15px;
+  color: #9aabd0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+.dashboard-message {
+  min-height: 24px;
+  margin-top: 25px;
+  color: #ffaaa8;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-shell {
+    width: min(100% - 28px, 1100px);
+    padding-top: 17px;
+  }
+
+  .welcome-section {
+    padding: 45px 0 32px;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-card {
+    min-height: 125px;
+  }
+}
+
+/* Super Admin Account Directory */
+.account-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin: 20px 0;
+}
+
+.account-search label {
+  width: 100%;
+}
+
+.account-search input {
+  flex: 1;
+  min-width: 180px;
+  padding: 12px;
+  border: 1px solid #343b50;
+  border-radius: 9px;
+  background: #111827;
+  color: #f4f6fb;
+}
+
+.account-search button {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: #5268ed;
+  color: white;
+  cursor: pointer;
+}
+
+.account-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #293247;
+  border-radius: 12px;
+}
+
+.account-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.account-table th,
+.account-table td {
+  padding: 14px;
+  border-bottom: 1px solid #293247;
+}
+
+.account-table th {
+  background: #151d2d;
+  color: #aebcfb;
+}
+
+.account-table td {
+  color: #e2e7f1;
+}
+
+.account-table tr:last-child td {
+  border-bottom: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+
+/* SIMPO Platform Overview */
+.overview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.overview-heading button {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: #5268ed;
+  color: #fff;
+  cursor: pointer;
+}
+
+.overview-heading button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.overview-card {
+  padding: 22px;
+  border: 1px solid #293247;
+  border-radius: 13px;
+  background: #111827;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.overview-card span {
+  color: #aeb9ce;
+  font-size: 0.9rem;
+}
+
+.overview-card strong {
+  color: #f4f6fb;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
