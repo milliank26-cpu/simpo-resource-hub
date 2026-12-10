@@ -1,3 +1,22 @@
+
+async function recordResourceEngagement(resourceId, eventType) {
+  if (!resourceId || !["view", "download"].includes(eventType)) return;
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "simpo_record_resource_engagement",
+      {
+        p_resource_id: resourceId,
+        p_event_type: eventType
+      }
+    );
+
+    if (error) console.warn("Engagement tracking unavailable:", error.message);
+  } catch (error) {
+    console.warn("Engagement tracking unavailable:", error);
+  }
+}
+
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let localFiles = [];
 
@@ -41,7 +60,10 @@ function renderUI() {
             </div>
             <p class="resource-desc">${item.description || "No description provided."}</p>
         </div>
-        <a href="${item.file_url}" target="_blank" download="${item.title}" class="download-btn">📥 Download</a>
+        <div class="resource-actions">
+            <a href="${item.file_url}" target="_blank" rel="noopener" class="open-resource-btn" data-engagement="view" data-resource-id="${item.id}">📖 Open</a>
+            <a href="${item.file_url}" download="${item.title}" class="download-btn" data-engagement="download" data-resource-id="${item.id}">📥 Download</a>
+          </div>
     `;
     container.appendChild(itemDiv);
   });
@@ -98,6 +120,22 @@ async function loadResources() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  const resourceContainer = document.getElementById("resourceContainer");
+
+  if (resourceContainer && !resourceContainer.dataset.engagementListenerAttached) {
+    resourceContainer.dataset.engagementListenerAttached = "true";
+
+    resourceContainer.addEventListener("click", event => {
+      const link = event.target.closest("a[data-engagement]");
+      if (!link) return;
+
+      recordResourceEngagement(
+        link.dataset.resourceId,
+        link.dataset.engagement
+      );
+    });
+  }
+
   loadResources();
   listenToLiveChanges(); // Automatically boots up the live listening system
 });

@@ -1089,6 +1089,10 @@ async function loadCreatorPerformanceAnalytics(account) {
         </div>
       </div>
       <div class="creator-analytics-card">
+        <h3>Publication Engagement</h3>
+        <div id="creatorAnalyticsEngagement">Loading engagement...</div>
+      </div>
+      <div class="creator-analytics-card">
         <h3>Recent Sales</h3>
         <div class="creator-analytics-table-wrap">
           <table>
@@ -1268,6 +1272,43 @@ async function loadCreatorPerformanceAnalytics(account) {
           </tr>
         `).join("")
       : '<tr><td colspan="5">No transactions recorded yet.</td></tr>';
+
+
+    const engagementHost = $("creatorAnalyticsEngagement");
+
+    if (engagementHost) {
+      const { data: engagement, error: engagementError } =
+        await client.rpc("simpo_creator_engagement_summary");
+
+      if (engagementError) {
+        engagementHost.textContent =
+          "Engagement data unavailable: " + engagementError.message;
+      } else {
+        const rows = engagement || [];
+        const totalViews = rows.reduce((sum, row) => sum + Number(row.views || 0), 0);
+        const totalDownloads = rows.reduce((sum, row) => sum + Number(row.downloads || 0), 0);
+
+        engagementHost.innerHTML = `
+          <div class="creator-analytics-grid">
+            <div class="creator-analytics-stat">
+              <span>Recorded views</span>
+              <strong>${totalViews.toLocaleString()}</strong>
+            </div>
+            <div class="creator-analytics-stat">
+              <span>Recorded downloads</span>
+              <strong>${totalDownloads.toLocaleString()}</strong>
+            </div>
+          </div>
+          ${rows.length ? rows.map(row => `
+            <div class="creator-analytics-breakdown-row">
+              <span>${escapeHTML(row.title || "Publication")}</span>
+              <strong>${Number(row.views || 0)} views · ${Number(row.downloads || 0)} downloads</strong>
+            </div>
+          `).join("") : "<p>No engagement recorded yet.</p>"}
+          <p><small>These are recorded events, not unique visitors.</small></p>
+        `;
+      }
+    }
 
     message.textContent =
       "Analytics updated. Publication and financial figures reflect recorded platform data.";
