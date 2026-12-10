@@ -264,13 +264,119 @@
                 ></textarea>
               </div>
 
+              <!-- SIMPO publication catalogue fields -->
+              <div class="form-group">
+                <label for="contentType">Publication Type</label>
+                <select id="contentType" required>
+                  <option value="resource">Learning Resource</option>
+                  <option value="book">Book</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="educationLevel">Education Level</label>
+                <select id="educationLevel">
+                  <option value="">Select education level...</option>
+                  <option value="Primary">Primary</option>
+                  <option value="O-Level">O-Level</option>
+                  <option value="A-Level">A-Level</option>
+                  <option value="Tertiary">Tertiary</option>
+                  <option value="General">General</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="classGrade">Class / Grade</label>
+                <input id="classGrade" type="text"
+                  placeholder="e.g. Primary 7, S.4, Year 1">
+              </div>
+
+              <div class="form-group">
+                <label for="resourceType">Resource Category</label>
+                <select id="resourceType">
+                  <option value="">Select category...</option>
+                  <option value="Textbook">Textbook</option>
+                  <option value="Study Guide">Study Guide</option>
+                  <option value="Revision Notes">Revision Notes</option>
+                  <option value="Past Paper">Past Paper</option>
+                  <option value="Workbook">Workbook</option>
+                  <option value="Course Material">Course Material</option>
+                  <option value="Lesson Material">Lesson Material</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="topic">Topic</label>
+                <input id="topic" type="text" placeholder="e.g. Algebra">
+              </div>
+
+              <div class="form-group">
+                <label for="subtopic">Subtopic</label>
+                <input id="subtopic" type="text" placeholder="Optional">
+              </div>
+
+              <div class="form-group">
+                <label for="concept">Key Concept</label>
+                <input id="concept" type="text" placeholder="Optional">
+              </div>
+
+              <div class="form-group">
+                <label for="publisher">Publisher</label>
+                <input id="publisher" type="text" placeholder="Publisher name">
+              </div>
+
+              <div class="form-group">
+                <label for="copyrightOwner">Copyright Owner</label>
+                <input id="copyrightOwner" type="text"
+                  placeholder="Person or organisation owning the rights">
+              </div>
+
+              <div class="form-group">
+                <label for="isbn">ISBN</label>
+                <input id="isbn" type="text" placeholder="Optional">
+              </div>
+
+              <div class="form-group">
+                <label for="edition">Edition</label>
+                <input id="edition" type="text" placeholder="e.g. First Edition">
+              </div>
+
+              <div class="form-group">
+                <label for="coverInput">Book / Resource Cover Image (Optional)</label>
+                <input id="coverInput" type="file"
+                  accept="image/jpeg,image/png,image/webp">
+                <p id="coverFileName"></p>
+              </div>
+
+              <div class="form-group">
+                <label>
+                  <input type="checkbox" id="isFree" checked>
+                  This publication is free
+                </label>
+              </div>
+
+              <div class="form-group">
+                <label for="price">Price</label>
+                <input id="price" type="number" min="0.01"
+                  step="0.01" placeholder="Enter price" disabled>
+              </div>
+
+              <div class="form-group">
+                <label for="currency">Currency</label>
+                <select id="currency">
+                  <option value="UGX">UGX</option>
+                  <option value="USD">USD</option>
+                </select>
+              </div>
+
               <div class="form-group">
                 <label for="fileInput" class="custom-file-upload">
                   <span class="file-icon">📁</span>
                   <span class="file-text" id="fileTextPrompt"
                     >Click to select file from device</span
                   >
-                  <input type="file" id="fileInput" required />
+                  <input type="file" id="fileInput" accept=".pdf,.epub,.doc,.docx,.xls,.xlsx,.csv,.txt" required />
                 </label>
 
                 <!-- NEW: This text block will display the active filename -->
