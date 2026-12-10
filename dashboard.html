@@ -75,6 +75,31 @@
   </div>
 </section>
 
+<section id="platformActivity" class="workspace-section" hidden>
+  <h2>Platform Activity</h2>
+  <p>Recent administrative actions across the SIMPO platform.</p>
+  <div class="activity-toolbar">
+    <button type="button" id="refreshActivityButton">Refresh activity</button>
+    <span id="activityMessage" role="status" aria-live="polite"></span>
+  </div>
+  <div class="account-table-wrap">
+    <table class="account-table activity-table">
+      <thead>
+        <tr>
+          <th>Event</th>
+          <th>Performed by</th>
+          <th>Affected account</th>
+          <th>Details</th>
+          <th>Date and time</th>
+        </tr>
+      </thead>
+      <tbody id="activityTableBody">
+        <tr><td colspan="5">Activity will appear here.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <section id="roleGovernance" class="workspace-section" hidden>
   <h2>Role Governance</h2>
   <p>Assign or revoke access roles for registered SIMPO accounts.</p>

@@ -283,3 +283,36 @@ button, a {
   font-weight: 700;
 }
 
+
+
+/* Super Admin Platform Activity */
+.activity-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+}
+.activity-toolbar button {
+  padding: 11px 17px;
+  border: 0;
+  border-radius: 9px;
+  background: #5268ed;
+  color: #fff;
+  cursor: pointer;
+}
+.activity-toolbar button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+.activity-toolbar span {
+  color: #aeb8ca;
+  font-size: .9rem;
+}
+.activity-table {
+  min-width: 850px;
+}
+.activity-table td {
+  overflow-wrap: anywhere;
+  max-width: 260px;
+}

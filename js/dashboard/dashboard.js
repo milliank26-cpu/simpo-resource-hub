@@ -333,7 +333,88 @@ async function loadAccountDirectory(search = "") {
     loadPlatformOverview();
   }
 
-  function setupAccountDirectory(account) {
+  
+async function loadPlatformActivity() {
+  const message = $("activityMessage");
+  const body = $("activityTableBody");
+  const refreshButton = $("refreshActivityButton");
+
+  message.textContent = "Loading platform activity...";
+  refreshButton.disabled = true;
+  body.replaceChildren();
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "simpo_admin_recent_activity",
+      { p_limit: 50 }
+    );
+
+    if (error) throw error;
+
+    if (!Array.isArray(data) || data.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.textContent = "No platform activity has been recorded yet.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      message.textContent = "";
+      return;
+    }
+
+    data.forEach((event) => {
+      const row = document.createElement("tr");
+      const values = [
+        String(event.event_type || "Platform event").replaceAll("_", " "),
+        event.actor_user_id || "System",
+        event.target_user_id || "Not specified",
+        event.details ? JSON.stringify(event.details) : "—",
+        event.created_at
+          ? new Date(event.created_at).toLocaleString()
+          : "Unknown"
+      ];
+
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.textContent = index === 1 || index === 2
+          ? (value.length > 18 ? value.slice(0, 8) + "…" + value.slice(-6) : value)
+          : value;
+        row.appendChild(cell);
+      });
+
+      body.appendChild(row);
+    });
+
+    message.textContent = "Showing the latest " + data.length + " events.";
+  } catch (error) {
+    console.error("Platform activity error:", error);
+    message.textContent = error.message || "Could not load platform activity.";
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "Activity could not be loaded. Refresh to try again.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
+function setupPlatformActivity(account) {
+  const section = $("platformActivity");
+  const roles = Array.isArray(account.roles) ? account.roles : [];
+  const isSuperAdmin = roles.includes("super_admin");
+
+  section.hidden = !isSuperAdmin;
+
+  if (!isSuperAdmin) return;
+
+  const refreshButton = $("refreshActivityButton");
+  refreshButton.addEventListener("click", loadPlatformActivity);
+  loadPlatformActivity();
+}
+
+function setupAccountDirectory(account) {
     const section = $("accountDirectory");
     const roles = Array.isArray(account.roles) ? account.roles : [];
 
@@ -470,6 +551,7 @@ async function initialise() {
       setupPlatformOverview(result.account);
       setupAccountDirectory(result.account);
       setupRoleGovernance(result.account);
+    setupPlatformActivity(result.account);
       message.textContent = "";
     } catch (error) {
       message.textContent =
