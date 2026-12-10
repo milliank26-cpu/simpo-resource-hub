@@ -124,6 +124,47 @@ function selectAccountForRoles(account) {
   $("roleGovernance").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+async function changeAccountStatus(account, button) {
+  const nextStatus =
+    account.account_status === "suspended" ? "active" : "suspended";
+
+  const accountName =
+    account.display_name || account.username || account.email || "this account";
+
+  const action = nextStatus === "suspended" ? "suspend" : "reactivate";
+
+  if (!window.confirm(`Are you sure you want to ${action} ${accountName}?`)) {
+    return;
+  }
+
+  const message = $("accountDirectoryMessage");
+  button.disabled = true;
+  message.textContent = "Updating account status...";
+
+  try {
+    const { data, error } = await client.rpc("simpo_set_account_status", {
+      p_user_id: account.user_id,
+      p_status: nextStatus
+    });
+
+    if (error) throw error;
+
+    if (data !== true) {
+      throw new Error("The account status was not changed.");
+    }
+
+    message.textContent =
+      `${accountName} has been ${nextStatus === "suspended" ? "suspended" : "reactivated"}.`;
+
+    await loadAccountDirectory($("accountSearch").value);
+  } catch (error) {
+    message.textContent =
+      error.message || "Unable to update account status.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderAccountRows(accounts) {
   const body = $("accountTableBody");
   body.replaceChildren();
@@ -161,6 +202,15 @@ function renderAccountRows(accounts) {
     selectButton.textContent = "Select";
     selectButton.addEventListener("click", () => selectAccountForRoles(account));
     actionCell.appendChild(selectButton);
+
+    const statusButton = document.createElement("button");
+    statusButton.type = "button";
+    statusButton.textContent =
+      account.account_status === "suspended" ? "Reactivate" : "Suspend";
+    statusButton.addEventListener("click", () =>
+      changeAccountStatus(account, statusButton)
+    );
+    actionCell.appendChild(statusButton);
     row.appendChild(actionCell);
 
     body.appendChild(row);
