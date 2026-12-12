@@ -323,7 +323,7 @@ async function loadCreatorPublications(account) {
 
   const { data, error } = await client
     .from("simpo_content_items")
-    .select("id,title,description,content_type,status,storage_path,created_at")
+    .select("id,title,description,content_type,status,storage_path,created_at,review_note")
     .eq("creator_user_id", creatorUserId)
     .order("created_at", { ascending: false });
 
@@ -400,6 +400,19 @@ async function loadCreatorPublications(account) {
     );
 
     const actions = document.createElement("td");
+
+    if (status === "rejected" && item.review_note) {
+      const feedback = document.createElement("div");
+      feedback.style.cssText =
+        "margin:6px 0;padding:9px;border-left:3px solid #b83232;" +
+        "background:rgba(184,50,50,.08);white-space:pre-wrap;";
+      const feedbackLabel = document.createElement("strong");
+      feedbackLabel.textContent = "Administrator feedback: ";
+      const feedbackText = document.createElement("span");
+      feedbackText.textContent = item.review_note;
+      feedback.append(feedbackLabel, feedbackText);
+      actions.appendChild(feedback);
+    }
 
     const edit = document.createElement("button");
     edit.type = "button";
@@ -505,7 +518,7 @@ function setupCreatorPublicationEditing(account) {
       button.textContent = "Reopening...";
 
       const { error: reopenError } = await client.rpc(
-        "simpo_creator_reopen_rejected",
+        "simpo_creator_reopen_rejected_content",
         { p_content_id: id }
       );
 
