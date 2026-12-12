@@ -1605,7 +1605,211 @@ async function loadCreatorPerformanceAnalytics(account) {
   await refresh();
 }
 
+
+async function loadCreatorNotifications(account) {
+  const panel = document.getElementById("creatorNotificationsPanel");
+  if (!panel) return;
+
+  const userId = account?.user_id || account?.user?.id || account?.id;
+  if (!userId) return;
+
+  const list = panel.querySelector("#creatorNotificationsList");
+  const count = panel.querySelector("#creatorNotificationsCount");
+  const message = panel.querySelector("#creatorNotificationsMessage");
+
+  if (message) message.textContent = "Loading notifications...";
+
+  const { data, error } = await client
+    .from("simpo_notifications")
+    .select("id,title,message,notification_type,content_item_id,is_read,created_at")
+    .eq("recipient_user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(30);
+
+  if (error) {
+    if (message) message.textContent =
+      "Unable to load notifications: " + error.message;
+    return;
+  }
+
+  const notifications = data || [];
+  const unread = notifications.filter(n => !n.is_read).length;
+
+  if (count) count.textContent = unread + " unread";
+  if (list) list.replaceChildren();
+
+  if (!notifications.length) {
+    if (message) message.textContent = "You have no notifications yet.";
+    return;
+  }
+
+  if (message) {
+    message.textContent = notifications.length +
+      " recent notifications · " + unread + " unread.";
+  }
+
+  for (const notification of notifications) {
+    const card = document.createElement("article");
+    card.style.cssText =
+      "padding:12px;margin:8px 0;border-radius:9px;" +
+      "border:1px solid var(--border-color,#ddd);" +
+      (notification.is_read ? "opacity:.75;" : "background:rgba(22,132,91,.07);");
+
+    const heading = document.createElement("strong");
+    heading.textContent = notification.title || "SIMPO notification";
+
+    const status = document.createElement("span");
+    status.textContent = notification.is_read ? "Read" : "Unread";
+    status.style.cssText =
+      "float:right;font-size:12px;font-weight:600;" +
+      (notification.is_read ? "color:#64748b;" : "color:#16845b;");
+
+    const body = document.createElement("p");
+    body.textContent = notification.message || "";
+    body.style.cssText = "margin:9px 0;white-space:pre-wrap;";
+
+    const date = document.createElement("small");
+    date.textContent = notification.created_at
+      ? new Date(notification.created_at).toLocaleString()
+      : "";
+
+    card.append(heading, status, body, date);
+
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:10px;margin-top:10px;";
+
+    if (!notification.is_read) {
+      const readButton = document.createElement("button");
+      readButton.type = "button";
+      readButton.textContent = "Mark as read";
+
+      readButton.addEventListener("click", async () => {
+        readButton.disabled = true;
+
+        const { error: updateError } = await client
+          .from("simpo_notifications")
+          .update({
+            is_read: true,
+            read_at: new Date().toISOString()
+          })
+          .eq("id", notification.id)
+          .eq("recipient_user_id", userId);
+
+        if (updateError) {
+          window.alert("Could not update notification: " + updateError.message);
+          readButton.disabled = false;
+          return;
+        }
+
+        await loadCreatorNotifications(account);
+      });
+
+      actions.appendChild(readButton);
+    }
+
+    if (notification.content_item_id) {
+      const publicationLink = document.createElement("a");
+      publicationLink.href = "#creatorPublicationsBody";
+      publicationLink.textContent = "View publications";
+      publicationLink.addEventListener("click", async () => {
+        if (!notification.is_read) {
+          await client.from("simpo_notifications")
+            .update({
+              is_read: true,
+              read_at: new Date().toISOString()
+            })
+            .eq("id", notification.id)
+            .eq("recipient_user_id", userId);
+        }
+        setTimeout(() => {
+          document.getElementById("creatorPublicationsBody")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          loadCreatorNotifications(account);
+        }, 100);
+      });
+      actions.appendChild(publicationLink);
+    }
+
+    card.appendChild(actions);
+    list.appendChild(card);
+  }
+}
+
+function setupCreatorNotifications(account) {
+  const centre = document.getElementById("creatorCentre");
+  if (!centre) return;
+
+  let panel = document.getElementById("creatorNotificationsPanel");
+
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "creatorNotificationsPanel";
+    panel.style.cssText =
+      "margin:18px 0;padding:16px;border:1px solid var(--border-color,#ddd);" +
+      "border-radius:12px;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Notifications";
+
+    const count = document.createElement("span");
+    count.id = "creatorNotificationsCount";
+    count.style.cssText = "margin-left:10px;font-size:13px;";
+
+    const controls = document.createElement("div");
+    controls.style.cssText = "display:flex;gap:10px;margin:12px 0;";
+
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = "Refresh";
+    refresh.addEventListener("click", () =>
+      loadCreatorNotifications(account)
+    );
+
+    const markAll = document.createElement("button");
+    markAll.type = "button";
+    markAll.textContent = "Mark all as read";
+    markAll.addEventListener("click", async () => {
+      markAll.disabled = true;
+
+      const userId = account?.user_id || account?.user?.id || account?.id;
+      const { error } = await client
+        .from("simpo_notifications")
+        .update({
+          is_read: true,
+          read_at: new Date().toISOString()
+        })
+        .eq("recipient_user_id", userId)
+        .eq("is_read", false);
+
+      markAll.disabled = false;
+
+      if (error) {
+        window.alert("Could not update notifications: " + error.message);
+        return;
+      }
+
+      await loadCreatorNotifications(account);
+    });
+
+    controls.append(refresh, markAll);
+
+    const message = document.createElement("p");
+    message.id = "creatorNotificationsMessage";
+
+    const list = document.createElement("div");
+    list.id = "creatorNotificationsList";
+
+    heading.appendChild(count);
+    panel.append(heading, controls, message, list);
+    centre.prepend(panel);
+  }
+
+  loadCreatorNotifications(account);
+}
+
 function setupCreatorCentre(account) {
+  setupCreatorNotifications(account);
+
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
 
