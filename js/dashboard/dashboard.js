@@ -304,40 +304,100 @@ function setupSuperAdminNavigation(account) {
 
 
 
-async function loadCreatorPublications(account) {
+async async function loadCreatorPublications(account) {
   const body = document.getElementById("creatorPublicationsBody");
   const message = document.getElementById("creatorPublicationsMessage");
   if (!body) return;
 
+  const creatorUserId =
+    account?.user_id || account?.user?.id || account?.id;
+
   body.replaceChildren();
+
+  if (!creatorUserId) {
+    if (message) message.textContent = "Creator account information unavailable.";
+    return;
+  }
+
   if (message) message.textContent = "Loading publications...";
 
   const { data, error } = await client
     .from("simpo_content_items")
     .select("id,title,description,content_type,status,storage_path,created_at")
-    .eq("creator_user_id", account.user_id)
+    .eq("creator_user_id", creatorUserId)
     .order("created_at", { ascending: false });
 
   if (error) {
-    if (message) message.textContent = "Unable to load publications: " + error.message;
+    if (message) message.textContent =
+      "Unable to load publications: " + error.message;
     return;
   }
 
   const items = data || [];
 
+  const statusInfo = {
+    draft: {
+      label: "Draft",
+      description: "Not yet published. You can edit, publish or delete this draft.",
+      background: "#64748b"
+    },
+    pending_review: {
+      label: "Pending review",
+      description: "Submitted and awaiting a review decision.",
+      background: "#b7791f"
+    },
+    published: {
+      label: "Published",
+      description: "Available as a published SIMPO item.",
+      background: "#16845b"
+    },
+    rejected: {
+      label: "Rejected",
+      description: "This submission was not approved. You can edit it before submitting again.",
+      background: "#b83232"
+    },
+    archived: {
+      label: "Archived",
+      description: "No longer in the active publication list.",
+      background: "#64748b"
+    }
+  };
+
   for (const item of items) {
     const tr = document.createElement("tr");
 
-    [
-      item.title || "Untitled",
-      item.content_type || "Resource",
-      item.status || "Unknown",
-      item.created_at ? new Date(item.created_at).toLocaleDateString() : "—"
-    ].forEach(value => {
+    const addCell = (value) => {
       const td = document.createElement("td");
       td.textContent = value;
       tr.appendChild(td);
-    });
+      return td;
+    };
+
+    addCell(item.title || "Untitled");
+    addCell(item.content_type || "Resource");
+
+    const statusCell = addCell("");
+    const status = String(item.status || "").toLowerCase();
+    const info = statusInfo[status] || {
+      label: status || "Unknown",
+      description: "Status information is unavailable.",
+      background: "#64748b"
+    };
+
+    const badge = document.createElement("span");
+    badge.textContent = info.label;
+    badge.title = info.description;
+    badge.style.cssText =
+      "display:inline-block;padding:5px 10px;border-radius:20px;" +
+      "color:white;background:" + info.background +
+      ";font-size:12px;font-weight:600;";
+    statusCell.appendChild(badge);
+
+    addCell(
+      item.created_at
+        ? new Date(item.created_at).toLocaleDateString()
+        : "—"
+    );
 
     const actions = document.createElement("td");
 
@@ -348,16 +408,18 @@ async function loadCreatorPublications(account) {
     edit.dataset.title = item.title || "";
     edit.dataset.description = item.description || "";
     edit.className = "creator-edit-publication";
-    actions.appendChild(edit);
 
-    if (item.status === "draft") {
+    if (status === "draft" || status === "rejected") {
+      actions.appendChild(edit);
+    }
+
+    if (status === "draft") {
       const publish = document.createElement("button");
       publish.type = "button";
       publish.textContent = "Publish";
       publish.dataset.publishDraft = item.id;
-      publish.disabled = false;
       publish.title = item.storage_path
-        ? "Publish this draft"
+        ? "Continue to publish this draft"
         : "Upload and attach a file before publishing";
       actions.appendChild(publish);
 
@@ -368,13 +430,49 @@ async function loadCreatorPublications(account) {
       actions.appendChild(remove);
     }
 
+    if (status === "pending_review") {
+      const note = document.createElement("span");
+      note.textContent = "Awaiting review";
+      actions.appendChild(note);
+    }
+
+    if (status === "published") {
+      const note = document.createElement("span");
+      note.textContent = "Live";
+      actions.appendChild(note);
+    }
+
+    if (status === "archived") {
+      const note = document.createElement("span");
+      note.textContent = "Archived";
+      actions.appendChild(note);
+    }
+
+    if (status === "rejected") {
+      const note = document.createElement("span");
+      note.textContent = "Edit to make corrections";
+      actions.appendChild(note);
+    }
+
+    if (!actions.childNodes.length) {
+      actions.textContent = "No actions available";
+    }
+
     tr.appendChild(actions);
     body.appendChild(tr);
   }
 
   if (message) {
-    const drafts = items.filter(item => item.status === "draft").length;
-    message.textContent = `${items.length} publication(s) · ${drafts} draft(s).`;
+    const count = status =>
+      items.filter(item => item.status === status).length;
+
+    message.textContent =
+      `${items.length} total · ` +
+      `${count("draft")} drafts · ` +
+      `${count("pending_review")} awaiting review · ` +
+      `${count("published")} published · ` +
+      `${count("rejected")} rejected · ` +
+      `${count("archived")} archived.`;
   }
 }
 
@@ -432,6 +530,7 @@ function setupCreatorPublicationEditing(account) {
 
 
 function setupCreatorDraftManagement(account) {
+  const creatorUserId = account?.user_id || account?.user?.id || account?.id;
   const form = document.getElementById("creatorDraftForm");
   const body = document.getElementById("creatorPublicationsBody");
   const message = document.getElementById("creatorDraftMessage");
@@ -460,7 +559,7 @@ function setupCreatorDraftManagement(account) {
       const { error } = await client
         .from("simpo_content_items")
         .insert({
-          creator_user_id: account.user_id,
+          creator_user_id: creatorUserId,
           title,
           description,
           content_type: "resource",
@@ -499,7 +598,7 @@ function setupCreatorDraftManagement(account) {
           .from("simpo_content_items")
           .delete()
           .eq("id", id)
-          .eq("creator_user_id", account.user_id)
+          .eq("creator_user_id", creatorUserId)
           .eq("status", "draft");
 
         if (error) {
