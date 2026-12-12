@@ -589,8 +589,9 @@ async function loadCreatorEarnings(account) {
     (sum, item) => sum + Number(item.pending_sales || 0), 0
   );
 
-  setCard(ids.confirmed, confirmed.toLocaleString());
-  setCard(ids.pending, pending.toLocaleString());
+  // These cards show transaction counts, not sums of different currencies.
+  setCard(ids.confirmed, confirmed.toLocaleString() + " confirmed");
+  setCard(ids.pending, pending.toLocaleString() + " pending");
 
   if (ids.body) {
     const table = ids.body.closest("table");
@@ -667,6 +668,8 @@ async function loadCreatorEarnings(account) {
     note.textContent = currencies.length
       ? "Currency breakdown: " + currencies.map(item =>
           `${item.currency}: ${Number(item.total_sales || 0)} sale(s), ` +
+          `confirmed revenue ${formatAmount(item.confirmed_sales, item.currency)}, ` +
+          `pending payment ${formatAmount(item.pending_sales, item.currency)}, ` +
           `pending payout ${formatAmount(item.pending_payout, item.currency)}, ` +
           `paid out ${formatAmount(item.paid_out, item.currency)}`
         ).join(" | ")
@@ -690,7 +693,7 @@ async function loadCreatorProfile(account) {
   if (!form) return;
 
   const message = $("creatorProfileMessage");
-  const userId = account?.user?.id || account?.id;
+  const userId = account?.user_id || account?.user?.id || account?.id;
 
   if (!userId) {
     if (message) message.textContent = "Creator account information unavailable.";
@@ -834,7 +837,7 @@ async function loadCreatorAnalytics(account) {
     centre.prepend(panel);
   }
 
-  const userId = account?.user?.id || account?.id;
+  const userId = account?.user_id || account?.user?.id || account?.id;
   const message = $("creatorAnalyticsMessage");
 
   if (!userId) {
@@ -858,30 +861,49 @@ async function loadCreatorAnalytics(account) {
 
     const items = data || [];
 
-    const { data: engagement, error: engagementError } = await client.rpc(
-      "simpo_creator_engagement_analytics"
+    let engagementError = null;
+    let engagement = [];
+
+    const engagementResult = await client.rpc(
+      "simpo_creator_engagement_summary"
     );
 
-    const engagementData = engagement || {};
+    if (engagementResult.error) {
+      engagementError = engagementResult.error;
+    } else {
+      engagement = Array.isArray(engagementResult.data)
+        ? engagementResult.data
+        : [];
+    }
+
+    const totalViews = engagement.reduce(
+      (sum, item) => sum + Number(item.views || 0), 0
+    );
+    const totalDownloads = engagement.reduce(
+      (sum, item) => sum + Number(item.downloads || 0), 0
+    );
+
     const engagementMetrics = [
-      ["Profile views", engagementData.profile_views || 0],
-      ["Resource views", engagementData.resource_views || 0],
-      ["Download clicks", engagementData.download_clicks || 0]
+      ["Resource views", totalViews],
+      ["Download clicks", totalDownloads]
     ];
 
     $("creatorEngagementCards").innerHTML = engagementMetrics.map(([label, value]) => `
       <div style="padding:16px;border-radius:10px;background:var(--card-bg, #202f45);">
-        <div style="font-size:26px;font-weight:700;">${value}</div>
+        <div style="font-size:26px;font-weight:700;">${value.toLocaleString()}</div>
         <div style="font-size:13px;opacity:.8;">${label}</div>
       </div>
     `).join("");
 
-    const topResources = engagementData.top_resources || [];
+    const topResources = [...engagement].sort(
+      (a, b) => Number(b.views || 0) - Number(a.views || 0)
+    ).slice(0, 5);
+
     $("creatorTopResources").innerHTML = topResources.length
       ? topResources.map(item => `
           <div style="padding:10px 0;border-bottom:1px solid var(--border-color, #344256);">
             <strong>${String(item.title || "Untitled").replace(/[&<>"']/g, "")}</strong>
-            <span style="float:right;">${item.views} views · ${item.download_clicks} download clicks</span>
+            <span style="float:right;">${Number(item.views || 0)} views · ${Number(item.downloads || 0)} downloads</span>
           </div>
         `).join("")
       : "<p>No resource engagement recorded yet.</p>";
@@ -954,7 +976,7 @@ async function loadCreatorSettings(account) {
   if (!form) return;
 
   const message = $("creatorSettingsMessage");
-  const userId = account?.user?.id || account?.id;
+  const userId = account?.user_id || account?.user?.id || account?.id;
 
   if (!userId) {
     if (message) message.textContent = "Creator account information unavailable.";
@@ -977,7 +999,7 @@ async function loadCreatorSettings(account) {
   $("creatorEmailNotifications").checked = settings.email_notifications ?? true;
   $("creatorSalesNotifications").checked = settings.sales_notifications ?? true;
   $("creatorPublicationNotifications").checked = settings.publication_notifications ?? true;
-  $("creatorPlatformAnnouncements").checked = settings.platform_announcements ?? true;
+  $("creatorPlatformAnnouncements").checked = settings.announcement_notifications ?? true;
   $("creatorPreferredLanguage").value = settings.preferred_language || "en";
   $("creatorTimezone").value = settings.timezone || "Africa/Kampala";
 
@@ -996,7 +1018,7 @@ async function loadCreatorSettings(account) {
       email_notifications: $("creatorEmailNotifications").checked,
       sales_notifications: $("creatorSalesNotifications").checked,
       publication_notifications: $("creatorPublicationNotifications").checked,
-      platform_announcements: $("creatorPlatformAnnouncements").checked,
+      announcement_notifications: $("creatorPlatformAnnouncements").checked,
       preferred_language: $("creatorPreferredLanguage").value,
       timezone: $("creatorTimezone").value.trim() || "Africa/Kampala"
     };
@@ -1036,7 +1058,7 @@ async function loadCreatorSettings(account) {
 
         if (!email) throw new Error("Registered email address unavailable.");
 
-        const redirectTo = new URL("auth.html", window.location.href).toString();
+        const redirectTo = new URL("auth.html?mode=recovery", window.location.href).toString();
 
         const { error } = await client.auth.resetPasswordForEmail(
           email, { redirectTo }
@@ -1172,7 +1194,10 @@ async function loadCreatorDailyEngagement() {
 async function loadCreatorPerformanceAnalytics(account) {
   loadCreatorDailyEngagement();
 
-  if (!account || !account.id) return;
+  const creatorUserId =
+    account?.user_id || account?.user?.id || account?.id;
+
+  if (!creatorUserId) return;
 
   const host = $("creatorCentre");
   if (!host) return;
@@ -1258,13 +1283,13 @@ async function loadCreatorPerformanceAnalytics(account) {
       client
         .from("simpo_content_items")
         .select("id,title,status,content_type,created_at")
-        .eq("creator_user_id", account.id)
+        .eq("creator_user_id", creatorUserId)
         .order("created_at", { ascending: false }),
 
       client
         .from("simpo_creator_sales")
         .select("resource_title,gross_amount,creator_earning,currency,payment_status,payout_status,created_at")
-        .eq("creator_user_id", account.id)
+        .eq("creator_user_id", creatorUserId)
         .order("created_at", { ascending: false })
         .limit(100)
     ]);
@@ -1439,10 +1464,6 @@ async function loadCreatorPerformanceAnalytics(account) {
 }
 
 function setupCreatorCentre(account) {
-  loadCreatorAnalytics(account);
-  loadCreatorProfile(account);
-  loadCreatorPerformanceAnalytics(account);
-  loadCreatorSettings(account);
   const roles = Array.isArray(account.roles) ? account.roles : [];
   const isCreator = roles.includes("creator");
 
@@ -1451,10 +1472,16 @@ function setupCreatorCentre(account) {
 
   if (!isCreator) return;
 
+  loadCreatorAnalytics(account);
+  loadCreatorProfile(account);
+  loadCreatorPerformanceAnalytics(account);
+  loadCreatorSettings(account);
+
   loadCreatorPublications(account);
   setupCreatorPublicationEditing(account);
   setupCreatorEarnings(account);
   setupCreatorDraftManagement(account);
+
   $("refreshCreatorPublications").addEventListener("click", () =>
     loadCreatorPublications(account)
   );
