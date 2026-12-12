@@ -407,6 +407,8 @@ async async function loadCreatorPublications(account) {
     edit.dataset.editPublication = item.id;
     edit.dataset.title = item.title || "";
     edit.dataset.description = item.description || "";
+    edit.dataset.status = status;
+    edit.textContent = status === "rejected" ? "Reopen & Edit" : "Edit";
     edit.className = "creator-edit-publication";
 
     if (status === "draft" || status === "rejected") {
@@ -490,6 +492,35 @@ function setupCreatorPublicationEditing(account) {
     if (!button) return;
 
     const id = button.dataset.editPublication;
+    const creatorUserId =
+      account?.user_id || account?.user?.id || account?.id;
+
+    if (!creatorUserId) {
+      window.alert("Creator account information unavailable.");
+      return;
+    }
+
+    if (button.dataset.status === "rejected") {
+      button.disabled = true;
+      button.textContent = "Reopening...";
+
+      const { error: reopenError } = await client.rpc(
+        "simpo_creator_reopen_rejected",
+        { p_content_id: id }
+      );
+
+      if (reopenError) {
+        window.alert("Could not reopen publication: " + reopenError.message);
+        button.disabled = false;
+        button.textContent = "Reopen & Edit";
+        return;
+      }
+
+      window.location.href =
+        "index.html?draft=" + encodeURIComponent(id);
+      return;
+    }
+
     const title = window.prompt("Publication title:", button.dataset.title);
     if (title === null) return;
 
@@ -514,7 +545,7 @@ function setupCreatorPublicationEditing(account) {
         description: description.trim()
       })
       .eq("id", id)
-      .eq("creator_user_id", account.user_id);
+      .eq("creator_user_id", creatorUserId);
 
     if (error) {
       window.alert("Could not save publication: " + error.message);
@@ -524,7 +555,6 @@ function setupCreatorPublicationEditing(account) {
     }
 
     await loadCreatorPublications(account);
-  setupCreatorPublicationEditing(account);
   });
 }
 
