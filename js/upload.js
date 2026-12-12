@@ -366,8 +366,8 @@ uploadForm?.addEventListener("submit", async event => {
 
     setUploadStatus(
       selectedDraft
-        ? "Your draft has been published successfully!"
-        : "Your publication has been uploaded successfully!",
+        ? "Your draft has been published successfully and is now available in the Student Library!"
+        : "Your publication has been published successfully and is now available in the Student Library!",
       "status success"
     );
 

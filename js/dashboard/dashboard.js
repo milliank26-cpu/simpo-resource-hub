@@ -304,7 +304,7 @@ function setupSuperAdminNavigation(account) {
 
 
 
-async async function loadCreatorPublications(account) {
+async function loadCreatorPublications(account) {
   const body = document.getElementById("creatorPublicationsBody");
   const message = document.getElementById("creatorPublicationsMessage");
   if (!body) return;
