@@ -2627,15 +2627,34 @@ async function simpoBootStudentCentre() {
     `;
 
     reader.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#20242d;color:white;border-radius:10px 10px 0 0;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#20242d;color:white;border-radius:10px 10px 0 0;flex-wrap:wrap;">
         <strong id="simpoReaderTitle">SIMPO Reader</strong>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button id="simpoReaderPrevious" type="button">Previous page</button>
+          <label style="font-size:13px;">Page
+            <input id="simpoReaderPage" type="number" min="1" value="1"
+              style="width:65px;padding:7px;border-radius:5px;border:1px solid #aaa;">
+          </label>
+          <button id="simpoReaderNext" type="button">Next page</button>
+          <select id="simpoReaderZoom" aria-label="PDF zoom"
+            style="padding:7px;border-radius:5px;">
+            <option value="page-width">Fit width</option>
+            <option value="page-fit">Fit page</option>
+            <option value="100">100%</option>
+            <option value="125">125%</option>
+            <option value="150">150%</option>
+            <option value="200">200%</option>
+          </select>
           <a id="simpoReaderExternal" href="#" target="_blank" rel="noopener noreferrer"
              style="color:white;padding:8px;text-decoration:none;">Open separately</a>
           <button id="simpoReaderClose" type="button"
              style="padding:8px 14px;border:0;border-radius:7px;cursor:pointer;">Close</button>
         </div>
       </div>
+      <p id="simpoReaderProgressMessage"
+        style="margin:0;padding:7px 12px;background:#303744;color:white;font-size:12px;">
+        Your reading position will be saved.
+      </p>
       <iframe id="simpoReaderFrame" title="SIMPO Digital Reader"
         style="width:100%;flex:1;min-height:0;border:0;background:white;"
         allow="fullscreen"></iframe>
@@ -2646,6 +2665,90 @@ async function simpoBootStudentCentre() {
     const readerFrame = reader.querySelector("#simpoReaderFrame");
     const readerTitle = reader.querySelector("#simpoReaderTitle");
     const readerExternal = reader.querySelector("#simpoReaderExternal");
+
+    // SIMPO_DIGITAL_READER_V2
+    const readerPage = reader.querySelector("#simpoReaderPage");
+    const readerZoom = reader.querySelector("#simpoReaderZoom");
+    const readerPrevious = reader.querySelector("#simpoReaderPrevious");
+    const readerNext = reader.querySelector("#simpoReaderNext");
+    const readerProgressMessage = reader.querySelector("#simpoReaderProgressMessage");
+
+    let activeReaderResourceId = null;
+    let activeReaderUrl = "";
+    let activeReaderPage = 1;
+    let activeReaderZoom = "page-width";
+    let readerProgressTimer = null;
+
+    function updateReaderUrl() {
+      if (!activeReaderUrl) return;
+      const separator = activeReaderUrl.includes("#") ? "&" : "#";
+      readerFrame.src = activeReaderUrl + separator +
+        "page=" + activeReaderPage + "&zoom=" + activeReaderZoom;
+      readerPage.value = activeReaderPage;
+    }
+
+    async function saveReaderProgress() {
+      if (!activeReaderResourceId || !activeReaderPage) return;
+
+      try {
+        const { data: authData } = await client.auth.getUser();
+        const user = authData?.user;
+        if (!user) return;
+
+        const { error } = await client
+          .from("simpo_student_reading_progress")
+          .upsert({
+            student_user_id: user.id,
+            resource_id: activeReaderResourceId,
+            current_page: activeReaderPage,
+            last_read_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          }, { onConflict: "student_user_id,resource_id" });
+
+        if (error) throw error;
+        readerProgressMessage.textContent =
+          "Reading position saved · Page " + activeReaderPage;
+      } catch (error) {
+        console.error("Reader progress save:", error);
+        readerProgressMessage.textContent =
+          "Could not save reading position. Please check your connection.";
+      }
+    }
+
+    function scheduleReaderProgressSave() {
+      clearTimeout(readerProgressTimer);
+      readerProgressTimer = setTimeout(saveReaderProgress, 600);
+    }
+
+    readerPrevious.addEventListener("click", () => {
+      if (activeReaderPage > 1) {
+        activeReaderPage--;
+        updateReaderUrl();
+        scheduleReaderProgressSave();
+      }
+    });
+
+    readerNext.addEventListener("click", () => {
+      activeReaderPage++;
+      updateReaderUrl();
+      scheduleReaderProgressSave();
+    });
+
+    readerPage.addEventListener("change", () => {
+      const page = Math.floor(Number(readerPage.value));
+      if (!Number.isFinite(page) || page < 1) {
+        readerPage.value = activeReaderPage;
+        return;
+      }
+      activeReaderPage = page;
+      updateReaderUrl();
+      scheduleReaderProgressSave();
+    });
+
+    readerZoom.addEventListener("change", () => {
+      activeReaderZoom = readerZoom.value;
+      updateReaderUrl();
+    });
 
     function getStudentResourceUrl(resource) {
       const possibleUrl =
@@ -2665,7 +2768,23 @@ async function simpoBootStudentCentre() {
       return result?.data?.publicUrl || null;
     }
 
-    function openStudentResource(resource) {
+    
+/* SIMPO_READER_STUDENT_INTEGRATION_V1 */
+async function openStudentResource(resource) {
+  if (window.SIMPOReader && typeof window.SIMPOReader.open === "function") {
+    try {
+      window.SIMPOReader.client = client;
+      await window.SIMPOReader.open(resource);
+      return;
+    } catch (error) {
+      console.error("SIMPO Reader launch failed; using legacy reader:", error);
+    }
+  }
+
+  return openStudentResourceLegacy(resource);
+}
+
+async function openStudentResourceLegacy(resource) {
       const url = getStudentResourceUrl(resource);
 
       if (!url) {
@@ -2673,16 +2792,54 @@ async function simpoBootStudentCentre() {
         return;
       }
 
+      clearTimeout(readerProgressTimer);
+      activeReaderUrl = url;
+      activeReaderResourceId = resource.id || null;
+      activeReaderPage = 1;
+      activeReaderZoom = "page-width";
+      readerZoom.value = activeReaderZoom;
+      readerProgressMessage.textContent = "Opening resource...";
+
+      if (activeReaderResourceId) {
+        try {
+          const { data: authData } = await client.auth.getUser();
+          const user = authData?.user;
+
+          if (user) {
+            const { data, error } = await client
+              .from("simpo_student_reading_progress")
+              .select("current_page")
+              .eq("student_user_id", user.id)
+              .eq("resource_id", activeReaderResourceId)
+              .maybeSingle();
+
+            if (!error && data?.current_page > 0) {
+              activeReaderPage = Number(data.current_page);
+            }
+          }
+        } catch (error) {
+          console.error("Reader position restore:", error);
+        }
+      }
+
       readerTitle.textContent = resource.title || "SIMPO Digital Reader";
-      readerFrame.src = url;
       readerExternal.href = url;
+      readerPage.value = activeReaderPage;
+      readerProgressMessage.textContent =
+        "Resuming at page " + activeReaderPage;
+      updateReaderUrl();
+
       reader.style.display = "flex";
       document.body.style.overflow = "hidden";
     }
 
     function closeStudentReader() {
+      clearTimeout(readerProgressTimer);
+      saveReaderProgress();
       reader.style.display = "none";
       readerFrame.src = "about:blank";
+      activeReaderResourceId = null;
+      activeReaderUrl = "";
       document.body.style.overflow = "";
     }
 
@@ -3395,5 +3552,964 @@ void simpoBootStudentCentre();
   }
 
   simpoSetupBookCheck().catch(error => console.error("SIMPO BookCheck:", error));
+
+
+  // SIMPO_STUDENT_NOTIFICATIONS_V1
+  async function setupStudentNotifications() {
+    try {
+      const { data: authData } = await client.auth.getUser();
+      const user = authData?.user;
+      if (!user) return;
+
+      const { data: roleRows } = await client
+        .from("simpo_user_roles")
+        .select("role")
+        .eq("user_id", user.id);
+
+      if (!(roleRows || []).some(row => row.role === "student")) return;
+
+      const root =
+        document.querySelector("#simpoStudentCentre") ||
+        document.querySelector("#dashboardContent") ||
+        document.querySelector(".dashboard-content") ||
+        document.querySelector(".dashboard-main") ||
+        document.querySelector("main") ||
+        document.body;
+
+      if (document.getElementById("simpoStudentNotifications")) return;
+
+      const panel = document.createElement("section");
+      panel.id = "simpoStudentNotifications";
+      panel.style.cssText =
+        "margin:24px 0;padding:20px;border:1px solid var(--border-color,#ddd);" +
+        "border-radius:14px;background:var(--card-bg,#fff);color:var(--text-color,inherit);";
+
+      const heading = document.createElement("div");
+      heading.style.cssText =
+        "display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;";
+
+      const title = document.createElement("h2");
+      title.style.cssText = "margin:0;font-size:1.2rem;";
+      title.textContent = "Notifications";
+
+      const unread = document.createElement("span");
+      unread.id = "simpoStudentUnreadCount";
+      unread.style.cssText =
+        "font-size:.85rem;padding:5px 10px;border-radius:20px;background:#e8eefc;color:#244a91;";
+      unread.textContent = "Unread: 0";
+
+      heading.append(title, unread);
+
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;";
+
+      const refresh = document.createElement("button");
+      refresh.type = "button";
+      refresh.textContent = "Refresh";
+
+      const markAll = document.createElement("button");
+      markAll.type = "button";
+      markAll.textContent = "Mark all as read";
+
+      [refresh, markAll].forEach(button => {
+        button.style.cssText =
+          "padding:8px 12px;border:1px solid var(--border-color,#ccc);" +
+          "border-radius:8px;background:transparent;color:inherit;cursor:pointer;";
+      });
+
+      actions.append(refresh, markAll);
+
+      const list = document.createElement("div");
+      list.id = "simpoStudentNotificationList";
+      list.textContent = "Loading notifications…";
+
+      panel.append(heading, actions, list);
+      root.appendChild(panel);
+
+      async function loadNotifications() {
+        list.textContent = "Loading notifications…";
+
+        const { data, error } = await client
+          .from("simpo_student_notifications")
+          .select("id,notification_type,title,message,is_read,created_at,related_resource_id")
+          .eq("student_user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(30);
+
+        if (error) {
+          list.textContent = "Notifications could not be loaded. Please try again.";
+          console.error("Student notifications:", error);
+          return;
+        }
+
+        const rows = data || [];
+        const unreadCount = rows.filter(item => !item.is_read).length;
+        unread.textContent = "Unread: " + unreadCount;
+        list.replaceChildren();
+
+        if (!rows.length) {
+          const empty = document.createElement("p");
+          empty.textContent = "You're all caught up. No notifications yet.";
+          list.appendChild(empty);
+          return;
+        }
+
+        rows.forEach(item => {
+          const card = document.createElement("article");
+          card.style.cssText =
+            "padding:14px;margin:10px 0;border:1px solid var(--border-color,#ddd);" +
+            "border-radius:10px;" +
+            (item.is_read ? "opacity:.78;" : "border-left:4px solid #4778d0;");
+
+          const top = document.createElement("div");
+          top.style.cssText =
+            "display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+
+          const heading = document.createElement("strong");
+          heading.textContent = item.title || "SIMPO notification";
+
+          const status = document.createElement("span");
+          status.style.cssText = "font-size:.8rem;";
+          status.textContent = item.is_read ? "Read" : "Unread";
+
+          top.append(heading, status);
+
+          const message = document.createElement("p");
+          message.style.cssText = "margin:9px 0;";
+          message.textContent = item.message || "";
+
+          const meta = document.createElement("small");
+          const date = item.created_at ? new Date(item.created_at) : null;
+          meta.textContent =
+            (item.notification_type || "General") +
+            (date && !Number.isNaN(date.getTime())
+              ? " · " + date.toLocaleString()
+              : "");
+
+          card.append(top, message, meta);
+
+          if (!item.is_read) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Mark as read";
+            button.style.cssText =
+              "display:block;margin-top:12px;padding:7px 11px;border-radius:7px;" +
+              "border:1px solid var(--border-color,#ccc);background:transparent;" +
+              "color:inherit;cursor:pointer;";
+
+            button.addEventListener("click", async () => {
+              button.disabled = true;
+              const { error: updateError } = await client
+                .from("simpo_student_notifications")
+                .update({ is_read: true, read_at: new Date().toISOString() })
+                .eq("id", item.id)
+                .eq("student_user_id", user.id);
+
+              if (updateError) {
+                button.disabled = false;
+                console.error("Could not mark notification as read:", updateError);
+                return;
+              }
+              await loadNotifications();
+            });
+
+            card.appendChild(button);
+          }
+
+          list.appendChild(card);
+        });
+      }
+
+      refresh.addEventListener("click", loadNotifications);
+
+      markAll.addEventListener("click", async () => {
+        markAll.disabled = true;
+        const { error } = await client
+          .from("simpo_student_notifications")
+          .update({ is_read: true, read_at: new Date().toISOString() })
+          .eq("student_user_id", user.id)
+          .eq("is_read", false);
+
+        markAll.disabled = false;
+
+        if (error) {
+          console.error("Could not mark notifications as read:", error);
+          return;
+        }
+        await loadNotifications();
+      });
+
+      await loadNotifications();
+    } catch (error) {
+      console.error("Student Notifications setup failed:", error);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupStudentNotifications, { once: true });
+  } else {
+    setupStudentNotifications();
+  }
+
+
+  // SIMPO_STUDENT_SETTINGS_V1
+  async function setupStudentSettings() {
+    try {
+      const { data: authData } = await client.auth.getUser();
+      const user = authData?.user;
+      if (!user) return;
+
+      const { data: roleRows, error: roleError } = await client
+        .from("simpo_user_roles")
+        .select("role")
+        .eq("user_id", user.id);
+
+      if (roleError || !(roleRows || []).some(row => row.role === "student")) return;
+
+      const root =
+        document.querySelector("#simpoStudentCentre") ||
+        document.querySelector("#dashboardContent") ||
+        document.querySelector(".dashboard-content") ||
+        document.querySelector(".dashboard-main") ||
+        document.querySelector("main") ||
+        document.body;
+
+      if (document.getElementById("simpoStudentSettings")) return;
+
+      const panel = document.createElement("section");
+      panel.id = "simpoStudentSettings";
+      panel.style.cssText =
+        "margin:24px 0;padding:20px;border:1px solid var(--border-color,#ddd);" +
+        "border-radius:14px;background:var(--card-bg,#fff);color:var(--text-color,inherit);";
+
+      const heading = document.createElement("h2");
+      heading.textContent = "Student Settings";
+      heading.style.cssText = "margin:0 0 8px;font-size:1.2rem;";
+
+      const intro = document.createElement("p");
+      intro.textContent = "Manage your learning notifications, language and regional preferences.";
+      intro.style.cssText = "margin:0 0 18px;opacity:.8;";
+
+      const form = document.createElement("form");
+      form.style.cssText = "display:grid;gap:15px;";
+
+      const checkboxes = [
+        ["email_notifications", "Email notifications", "Receive account and learning updates by email."],
+        ["resource_notifications", "New resource notifications", "Hear when new learning resources are published."],
+        ["announcement_notifications", "SIMPO announcements", "Receive important platform announcements."],
+        ["bookcheck_notifications", "BookCheck updates", "Receive updates about your BookCheck reports."]
+      ];
+
+      const controls = {};
+
+      checkboxes.forEach(([key, labelText, description]) => {
+        const wrapper = document.createElement("label");
+        wrapper.style.cssText = "display:flex;align-items:flex-start;gap:10px;cursor:pointer;";
+
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.name = key;
+        input.style.cssText = "margin-top:4px;";
+        controls[key] = input;
+
+        const textWrap = document.createElement("span");
+        const label = document.createElement("strong");
+        label.textContent = labelText;
+        const detail = document.createElement("small");
+        detail.textContent = description;
+        detail.style.cssText = "display:block;opacity:.75;margin-top:3px;";
+
+        textWrap.append(label, detail);
+        wrapper.append(input, textWrap);
+        form.appendChild(wrapper);
+      });
+
+      const languageLabel = document.createElement("label");
+      languageLabel.textContent = "Preferred language";
+      languageLabel.style.cssText = "display:grid;gap:6px;";
+
+      const language = document.createElement("select");
+      language.name = "preferred_language";
+      [
+        ["en", "English"],
+        ["sw", "Kiswahili"]
+      ].forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        language.appendChild(option);
+      });
+      controls.preferred_language = language;
+      languageLabel.appendChild(language);
+
+      const timezoneLabel = document.createElement("label");
+      timezoneLabel.textContent = "Time zone";
+      timezoneLabel.style.cssText = "display:grid;gap:6px;";
+
+      const timezone = document.createElement("select");
+      timezone.name = "timezone";
+      [
+        ["Africa/Kampala", "East Africa Time — Kampala"],
+        ["Africa/Nairobi", "East Africa Time — Nairobi"],
+        ["Africa/Dar_es_Salaam", "East Africa Time — Dar es Salaam"],
+        ["Africa/Kigali", "Central Africa Time — Kigali"],
+        ["Africa/Lagos", "West Africa Time — Lagos"],
+        ["Europe/London", "UK — London"],
+        ["America/New_York", "US Eastern — New York"],
+        ["America/Los_Angeles", "US Pacific — Los Angeles"],
+        ["UTC", "UTC"]
+      ].forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        timezone.appendChild(option);
+      });
+      controls.timezone = timezone;
+      timezoneLabel.appendChild(timezone);
+
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.textContent = "Save preferences";
+      save.style.cssText =
+        "padding:10px 16px;border:0;border-radius:8px;background:#315fc4;" +
+        "color:white;font-weight:600;cursor:pointer;width:max-content;";
+
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      status.style.cssText = "margin:0;";
+
+      form.append(languageLabel, timezoneLabel, save, status);
+
+      const security = document.createElement("div");
+      security.style.cssText =
+        "margin-top:22px;padding-top:18px;border-top:1px solid var(--border-color,#ddd);";
+
+      const securityTitle = document.createElement("h3");
+      securityTitle.textContent = "Account security";
+      securityTitle.style.cssText = "margin:0 0 8px;font-size:1rem;";
+
+      const securityText = document.createElement("p");
+      securityText.textContent = "Request a password-reset email for your SIMPO account.";
+      securityText.style.cssText = "margin:0 0 12px;opacity:.8;";
+
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.textContent = "Send password reset email";
+      reset.style.cssText =
+        "padding:9px 13px;border:1px solid var(--border-color,#aaa);" +
+        "border-radius:8px;background:transparent;color:inherit;cursor:pointer;";
+
+      const resetStatus = document.createElement("p");
+      resetStatus.setAttribute("role", "status");
+      resetStatus.style.cssText = "margin:10px 0 0;";
+
+      security.append(securityTitle, securityText, reset, resetStatus);
+      panel.append(heading, intro, form, security);
+      root.appendChild(panel);
+
+      let settingsExist = false;
+
+      const { data: saved, error: loadError } = await client
+        .from("simpo_student_settings")
+        .select("*")
+        .eq("student_user_id", user.id)
+        .maybeSingle();
+
+      if (loadError) {
+        status.textContent = "Could not load your preferences. Please refresh and try again.";
+        console.error("Student settings load:", loadError);
+        return;
+      }
+
+      settingsExist = !!saved;
+
+      const defaults = {
+        email_notifications: true,
+        resource_notifications: true,
+        announcement_notifications: true,
+        bookcheck_notifications: true,
+        preferred_language: "en",
+        timezone: "Africa/Kampala"
+      };
+
+      const values = { ...defaults, ...(saved || {}) };
+
+      checkboxes.forEach(([key]) => {
+        controls[key].checked = values[key] !== false;
+      });
+      language.value = values.preferred_language || "en";
+      timezone.value = values.timezone || "Africa/Kampala";
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        save.disabled = true;
+        status.textContent = "Saving preferences…";
+
+        const payload = {
+          student_user_id: user.id,
+          email_notifications: controls.email_notifications.checked,
+          resource_notifications: controls.resource_notifications.checked,
+          announcement_notifications: controls.announcement_notifications.checked,
+          bookcheck_notifications: controls.bookcheck_notifications.checked,
+          preferred_language: language.value,
+          timezone: timezone.value,
+          updated_at: new Date().toISOString()
+        };
+
+        const result = settingsExist
+          ? await client.from("simpo_student_settings")
+              .update(payload)
+              .eq("student_user_id", user.id)
+          : await client.from("simpo_student_settings").insert(payload);
+
+        save.disabled = false;
+
+        if (result.error) {
+          status.textContent = "Could not save preferences. Please try again.";
+          console.error("Student settings save:", result.error);
+          return;
+        }
+
+        settingsExist = true;
+        status.textContent = "Your preferences have been saved.";
+      });
+
+      reset.addEventListener("click", async () => {
+        if (!user.email) {
+          resetStatus.textContent = "No email address is available for this account.";
+          return;
+        }
+
+        reset.disabled = true;
+        resetStatus.textContent = "Sending password-reset email…";
+
+        const redirectTo = new URL("auth.html?mode=recovery", window.location.href).href;
+        const { error } = await client.auth.resetPasswordForEmail(user.email, { redirectTo });
+
+        reset.disabled = false;
+        resetStatus.textContent = error
+          ? "Could not send the email. Please try again."
+          : "Password-reset instructions have been sent to your registered email address.";
+
+        if (error) console.error("Student password reset:", error);
+      });
+    } catch (error) {
+      console.error("Student Settings setup failed:", error);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupStudentSettings, { once: true });
+  } else {
+    setupStudentSettings();
+  }
+
+
+  // SIMPO_STUDENT_DISCOVERY_V2
+  async function setupStudentResourceDiscoveryV2() {
+    try {
+      const { data: authData } = await client.auth.getUser();
+      const user = authData?.user;
+      if (!user) return;
+
+      const { data: roles, error: roleError } = await client
+        .from("simpo_user_roles")
+        .select("role")
+        .eq("user_id", user.id);
+
+      if (roleError || !(roles || []).some(r => r.role === "student")) return;
+
+      const root =
+        document.querySelector("#simpoStudentCentre") ||
+        document.querySelector("#dashboardContent") ||
+        document.querySelector(".dashboard-content") ||
+        document.querySelector(".dashboard-main") ||
+        document.querySelector("main") ||
+        document.body;
+
+      if (document.getElementById("simpoStudentDiscoveryV2")) return;
+
+      const panel = document.createElement("section");
+      panel.id = "simpoStudentDiscoveryV2";
+      panel.style.cssText =
+        "margin:24px 0;padding:20px;border:1px solid var(--border-color,#ddd);" +
+        "border-radius:14px;background:var(--card-bg,#fff);color:var(--text-color,inherit);";
+
+      const heading = document.createElement("h2");
+      heading.textContent = "Discover Learning Resources";
+      heading.style.cssText = "margin:0 0 6px;font-size:1.25rem;";
+
+      const intro = document.createElement("p");
+      intro.textContent =
+        "Find books, notes, revision materials and other educational resources.";
+      intro.style.cssText = "margin:0 0 18px;opacity:.75;";
+
+      const filters = document.createElement("div");
+      filters.style.cssText =
+        "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));" +
+        "gap:10px;margin-bottom:16px;";
+
+      function makeControl(tag, placeholder, id) {
+        const el = document.createElement(tag);
+        el.id = id;
+        if (tag === "input") el.placeholder = placeholder;
+        el.style.cssText =
+          "width:100%;min-width:0;padding:11px;border:1px solid var(--border-color,#ccc);" +
+          "border-radius:8px;background:var(--input-bg,transparent);" +
+          "color:inherit;box-sizing:border-box;";
+        return el;
+      }
+
+      const search = makeControl("input", "Search title, author, subject or topic…", "simpoDiscoverySearch");
+      search.type = "search";
+
+      const subject = makeControl("select", "", "simpoDiscoverySubject");
+      const level = makeControl("select", "", "simpoDiscoveryLevel");
+      const category = makeControl("select", "", "simpoDiscoveryCategory");
+      const availability = makeControl("select", "", "simpoDiscoveryAvailability");
+      const sort = makeControl("select", "", "simpoDiscoverySort");
+
+      function addOption(select, value, label) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        select.appendChild(option);
+      }
+
+      addOption(subject, "", "All subjects");
+      addOption(level, "", "All education levels");
+      addOption(category, "", "All categories");
+      addOption(availability, "", "Free and paid");
+      addOption(availability, "free", "Free resources");
+      addOption(availability, "paid", "Paid resources");
+      addOption(sort, "newest", "Newest first");
+      addOption(sort, "oldest", "Oldest first");
+      addOption(sort, "title", "Title: A to Z");
+
+      filters.append(search, subject, level, category, availability, sort);
+
+      const summary = document.createElement("p");
+      summary.style.cssText = "font-size:.9rem;opacity:.75;margin:12px 0;";
+
+      const results = document.createElement("div");
+      results.style.cssText =
+        "display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;";
+
+      const pagination = document.createElement("div");
+      pagination.style.cssText =
+        "display:flex;align-items:center;justify-content:center;gap:14px;margin-top:18px;";
+
+      const previous = document.createElement("button");
+      previous.type = "button";
+      previous.textContent = "Previous";
+
+      const pageLabel = document.createElement("span");
+      pageLabel.textContent = "Page 1";
+
+      const next = document.createElement("button");
+      next.type = "button";
+      next.textContent = "Next";
+
+      [previous, next].forEach(b => {
+        b.style.cssText =
+          "padding:9px 14px;border:1px solid var(--border-color,#ccc);" +
+          "border-radius:8px;background:transparent;color:inherit;cursor:pointer;";
+      });
+
+      pagination.append(previous, pageLabel, next);
+      panel.append(heading, intro, filters, summary, results, pagination);
+      root.appendChild(panel);
+
+      let resources = [];
+      let currentPage = 1;
+      const pageSize = 12;
+
+      function valueOf(item, keys) {
+        for (const key of keys) {
+          if (item[key] !== undefined && item[key] !== null && item[key] !== "") {
+            return item[key];
+          }
+        }
+        return "";
+      }
+
+      function uniqueValues(key) {
+        return [...new Set(resources
+          .map(item => String(valueOf(item, [key])).trim())
+          .filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b));
+      }
+
+      function populateFilter(select, key, defaultLabel) {
+        const values = uniqueValues(key);
+        select.replaceChildren();
+        addOption(select, "", defaultLabel);
+        values.forEach(value => addOption(select, value, value));
+      }
+
+      function resourceUrl(item) {
+        const direct = valueOf(item, ["file_url", "download_url", "url"]);
+        if (/^https?:\/\//i.test(String(direct))) return String(direct);
+
+        const path = valueOf(item, ["storage_path", "file_path", "file_name", "filename"]);
+        if (!path) return "";
+
+        return client.storage.from("Files").getPublicUrl(String(path)).data?.publicUrl || "";
+      }
+
+
+      // SIMPO_RESOURCE_DETAILS_PREVIEW_V1
+      const detailModal = document.createElement("div");
+      detailModal.id = "simpoResourceDetailModal";
+      detailModal.hidden = true;
+      detailModal.style.cssText =
+        "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.76);" +
+        "padding:14px;overflow-y:auto;";
+
+      const detailBox = document.createElement("div");
+      detailBox.style.cssText =
+        "max-width:850px;margin:25px auto;padding:22px;border-radius:14px;" +
+        "background:var(--card-bg,#fff);color:var(--text-color,#222);";
+
+      const closeButton = document.createElement("button");
+      closeButton.type = "button";
+      closeButton.textContent = "Close";
+      closeButton.style.cssText =
+        "float:right;padding:9px 14px;border:1px solid #aaa;" +
+        "border-radius:8px;background:transparent;color:inherit;cursor:pointer;";
+
+      const detailContent = document.createElement("div");
+      detailBox.append(closeButton, detailContent);
+      detailModal.appendChild(detailBox);
+      document.body.appendChild(detailModal);
+
+      function closeDetails() {
+        detailModal.hidden = true;
+        const frame = detailContent.querySelector("iframe");
+        if (frame) frame.src = "about:blank";
+      }
+
+      closeButton.addEventListener("click", closeDetails);
+      detailModal.addEventListener("click", event => {
+        if (event.target === detailModal) closeDetails();
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !detailModal.hidden) closeDetails();
+      });
+
+      function resourceAvailability(item) {
+        if (item.is_free === true || item.is_free === "true") return "free";
+        if (item.is_free === false || item.is_free === "false") return "paid";
+
+        if (item.price !== undefined && item.price !== null && item.price !== "") {
+          const amount = Number(item.price);
+          if (Number.isFinite(amount)) return amount <= 0 ? "free" : "paid";
+        }
+        return "unknown";
+      }
+
+      function showResourceDetails(item) {
+        detailContent.replaceChildren();
+
+        const title = document.createElement("h2");
+        title.textContent = item.title || "Untitled resource";
+        title.style.cssText = "margin:16px 0 10px;font-size:1.4rem;";
+
+        const status = document.createElement("p");
+        const availability = resourceAvailability(item);
+        status.textContent = availability === "free"
+          ? "Free resource"
+          : availability === "paid"
+            ? "Paid resource" + (item.price ? " · " + item.price + " " + (item.currency || "") : "")
+            : "Access price not specified";
+        status.style.fontWeight = "600";
+
+        const coverUrl = valueOf(item, ["cover_url", "cover_image_url", "thumbnail_url"]);
+        if (/^https?:\/\//i.test(String(coverUrl))) {
+          const cover = document.createElement("img");
+          cover.src = String(coverUrl);
+          cover.alt = "Cover: " + (item.title || "resource");
+          cover.loading = "lazy";
+          cover.style.cssText =
+            "display:block;max-width:190px;max-height:260px;object-fit:contain;" +
+            "margin:16px auto;border-radius:8px;";
+          detailContent.appendChild(cover);
+        }
+
+        const description = document.createElement("p");
+        description.textContent = item.description || "No description provided.";
+        description.style.cssText = "line-height:1.65;white-space:pre-wrap;";
+
+        const metadata = document.createElement("dl");
+        metadata.style.cssText =
+          "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));" +
+          "gap:13px;margin:18px 0;";
+
+        const fields = [
+          ["Author", item.author],
+          ["Publisher", item.publisher],
+          ["Subject", item.subject],
+          ["Education level", item.level || item.education_level],
+          ["Class / Grade", item.class_grade],
+          ["Category", item.category],
+          ["Topic", item.topic],
+          ["Subtopic", item.subtopic],
+          ["Resource type", item.resource_type || item.content_format],
+          ["ISBN", item.isbn],
+          ["Edition", item.edition],
+          ["Copyright owner", item.copyright_owner]
+        ];
+
+        fields.forEach(([label, value]) => {
+          if (value === undefined || value === null || String(value).trim() === "") return;
+          const group = document.createElement("div");
+          const term = document.createElement("dt");
+          term.textContent = label;
+          term.style.cssText = "font-size:.8rem;opacity:.7;";
+          const definition = document.createElement("dd");
+          definition.textContent = String(value);
+          definition.style.cssText = "margin:3px 0 0;font-weight:600;";
+          group.append(term, definition);
+          metadata.appendChild(group);
+        });
+
+        detailContent.append(title, status, description, metadata);
+
+        const fileUrl = resourceUrl(item);
+        const explicitPreview = valueOf(item, ["preview_url"]);
+        const previewUrl = /^https?:\/\//i.test(String(explicitPreview))
+          ? String(explicitPreview)
+          : (availability === "free" ? fileUrl : "");
+
+        const format = String(
+          valueOf(item, ["content_format", "resource_type", "file_type"])
+        ).toLowerCase();
+
+        const isPdf = /\.pdf($|[?#])/i.test(previewUrl) || format.includes("pdf");
+        const isImage = /\.(png|jpe?g|gif|webp)($|[?#])/i.test(previewUrl) ||
+          format.includes("image");
+
+        if (previewUrl && (isPdf || isImage)) {
+          const previewHeading = document.createElement("h3");
+          previewHeading.textContent = "Resource preview";
+          previewHeading.style.marginTop = "22px";
+          detailContent.appendChild(previewHeading);
+
+          if (isImage) {
+            const preview = document.createElement("img");
+            preview.src = previewUrl;
+            preview.alt = "Preview of " + (item.title || "resource");
+            preview.loading = "lazy";
+            preview.style.cssText = "width:100%;height:auto;border-radius:8px;";
+            detailContent.appendChild(preview);
+          } else {
+            const frame = document.createElement("iframe");
+            frame.src = previewUrl;
+            frame.title = "Preview: " + (item.title || "resource");
+            frame.loading = "lazy";
+            frame.style.cssText =
+              "width:100%;height:480px;border:1px solid #ccc;border-radius:8px;";
+            detailContent.appendChild(frame);
+          }
+        } else {
+          const note = document.createElement("p");
+          note.textContent = "An inline preview is not available for this file format.";
+          detailContent.appendChild(note);
+        }
+
+        if (availability === "free" && fileUrl) {
+          const open = document.createElement("a");
+          open.href = fileUrl;
+          open.target = "_blank";
+          open.rel = "noopener noreferrer";
+          open.textContent = "Open or download resource";
+          open.style.cssText =
+            "display:inline-block;margin-top:18px;padding:11px 16px;" +
+            "background:#315fc4;color:white;border-radius:8px;text-decoration:none;";
+          detailContent.appendChild(open);
+        } else if (availability === "paid") {
+          const note = document.createElement("p");
+          note.textContent = "Purchase access is not yet connected for this resource.";
+          detailContent.appendChild(note);
+        } else {
+          const note = document.createElement("p");
+          note.textContent = "Access details have not yet been confirmed.";
+          detailContent.appendChild(note);
+        }
+
+        detailModal.hidden = false;
+      }
+
+      function render() {
+        const term = search.value.trim().toLowerCase();
+
+        let filtered = resources.filter(item => {
+          const searchable = [
+            item.title, item.author, item.description, item.subject,
+            item.category, item.level, item.topic, item.subtopic,
+            item.concept, item.publisher, item.education_level,
+            item.class_grade, item.resource_type
+          ].join(" ").toLowerCase();
+
+          if (term && !searchable.includes(term)) return false;
+          if (subject.value && String(item.subject || "") !== subject.value) return false;
+
+          const itemLevel = String(item.level || item.education_level || "");
+          if (level.value && itemLevel !== level.value) return false;
+
+          if (category.value && String(item.category || "") !== category.value) return false;
+
+          if (availability.value) {
+            const isFree = item.is_free === true ||
+              item.is_free === "true" ||
+              Number(item.price || 0) === 0;
+            if (availability.value === "free" && !isFree) return false;
+            if (availability.value === "paid" && isFree) return false;
+          }
+
+          return true;
+        });
+
+        if (sort.value === "title") {
+          filtered.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+        } else {
+          filtered.sort((a, b) => {
+            const av = new Date(a.created_at || 0).getTime();
+            const bv = new Date(b.created_at || 0).getTime();
+            return sort.value === "oldest" ? av - bv : bv - av;
+          });
+        }
+
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        currentPage = Math.min(currentPage, totalPages);
+        const start = (currentPage - 1) * pageSize;
+        const visible = filtered.slice(start, start + pageSize);
+
+        summary.textContent =
+          filtered.length + " matching resources · " +
+          resources.length + " resources loaded";
+
+        pageLabel.textContent = "Page " + currentPage + " of " + totalPages;
+        previous.disabled = currentPage <= 1;
+        next.disabled = currentPage >= totalPages;
+        previous.style.opacity = previous.disabled ? ".45" : "1";
+        next.style.opacity = next.disabled ? ".45" : "1";
+
+        results.replaceChildren();
+
+        if (!visible.length) {
+          const empty = document.createElement("p");
+          empty.textContent = "No matching resources found. Try changing your search or filters.";
+          results.appendChild(empty);
+          return;
+        }
+
+        visible.forEach(item => {
+          const card = document.createElement("article");
+          card.style.cssText =
+            "padding:15px;border:1px solid var(--border-color,#ddd);" +
+            "border-radius:11px;display:flex;flex-direction:column;gap:8px;min-width:0;";
+
+          const title = document.createElement("h3");
+          title.textContent = item.title || "Untitled resource";
+          title.style.cssText = "font-size:1rem;margin:0;";
+
+          const author = document.createElement("p");
+          author.textContent = item.author ? "By " + item.author : "Author not specified";
+          author.style.cssText = "font-size:.85rem;margin:0;opacity:.75;";
+
+          const details = document.createElement("p");
+          details.textContent = [
+            item.subject,
+            item.level || item.education_level,
+            item.category
+          ].filter(Boolean).join(" · ");
+          details.style.cssText = "font-size:.82rem;margin:0;opacity:.8;";
+
+          const description = document.createElement("p");
+          description.textContent = item.description || "No description provided.";
+          description.style.cssText = "font-size:.9rem;margin:0;";
+
+          const price = document.createElement("small");
+          const free = item.is_free === true ||
+            item.is_free === "true" ||
+            Number(item.price || 0) === 0;
+          price.textContent = free
+            ? "Free resource"
+            : "Paid resource" + (item.price ? " · " + item.price + " " + (item.currency || "") : "");
+
+          const detailButton = document.createElement("button");
+          detailButton.type = "button";
+          detailButton.textContent = "View details and preview";
+          detailButton.style.cssText =
+            "margin-top:auto;padding:10px 12px;border:0;border-radius:8px;" +
+            "background:#315fc4;color:white;cursor:pointer;font-weight:600;";
+          detailButton.addEventListener("click", () => showResourceDetails(item));
+
+          card.append(title, author, details, description, price, detailButton);
+          results.appendChild(card);
+        });
+      }
+
+      [search, subject, level, category, availability, sort].forEach(control => {
+        control.addEventListener("input", () => {
+          currentPage = 1;
+          render();
+        });
+        control.addEventListener("change", () => {
+          currentPage = 1;
+          render();
+        });
+      });
+
+      previous.addEventListener("click", () => {
+        if (currentPage > 1) {
+          currentPage--;
+          render();
+        }
+      });
+
+      next.addEventListener("click", () => {
+        currentPage++;
+        render();
+      });
+
+      const { data, error } = await client
+        .from("resources")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(500);
+
+      if (error) {
+        summary.textContent = "Resources could not be loaded. Please try again.";
+        console.error("Student discovery load:", error);
+        return;
+      }
+
+      resources = data || [];
+      populateFilter(subject, "subject", "All subjects");
+      populateFilter(level, "level", "All education levels");
+      populateFilter(category, "category", "All categories");
+
+      // Include education_level values where level is not populated.
+      const levels = [...new Set(resources
+        .map(item => String(item.level || item.education_level || "").trim())
+        .filter(Boolean))].sort();
+
+      level.replaceChildren();
+      addOption(level, "", "All education levels");
+      levels.forEach(value => addOption(level, value, value));
+
+      render();
+    } catch (error) {
+      console.error("Student Resource Discovery setup:", error);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupStudentResourceDiscoveryV2, { once: true });
+  } else {
+    setupStudentResourceDiscoveryV2();
+  }
 
 })();

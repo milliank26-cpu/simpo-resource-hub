@@ -1,0 +1,82 @@
+/* SIMPO Reader V1 */
+body.sr-active { overflow: hidden; }
+.simpo-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  background: #10141d;
+  color: #f4f6fb;
+  font-family: Inter, system-ui, sans-serif;
+}
+.simpo-reader[hidden] { display: none !important; }
+.sr-header {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 10px 22px;
+  background: #090d16;
+  border-bottom: 1px solid #303847;
+}
+.sr-brand { color: white; font-size: 23px; font-weight: 850; text-decoration: none; }
+.sr-brand span { color: #86a5ff; }
+.sr-book-title { flex: 1; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-header-actions, .sr-toolbar, .sr-controls { display: flex; align-items: center; gap: 10px; }
+.sr-header-actions a { color: #b8c8ff; text-decoration: none; font-size: 13px; }
+.simpo-reader button, .simpo-reader select, .simpo-reader input {
+  border: 1px solid #394457;
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: #202a3a;
+  color: #f4f6fb;
+}
+.sr-toolbar {
+  min-height: 58px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 9px 18px;
+  background: #151d2a;
+  border-bottom: 1px solid #303847;
+}
+.sr-controls { flex-wrap: wrap; font-size: 13px; }
+.sr-controls input { width: 66px; }
+#srStatus { color: #aebbd0; }
+.sr-workspace { display: flex; flex: 1; min-height: 0; }
+.sr-sidebar {
+  width: 260px;
+  overflow: auto;
+  padding: 18px;
+  background: #151d2a;
+  border-right: 1px solid #303847;
+}
+.sr-sidebar button { display: block; width: 100%; margin: 5px 0; text-align: left; }
+.sr-reading-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px;
+  background: #252b36;
+}
+.sr-welcome { max-width: 520px; margin: auto; text-align: center; color: #e7ecf5; }
+.sr-welcome p { color: #aebbd0; line-height: 1.7; }
+.sr-welcome-mark { font-size: 64px; font-weight: 900; color: #86a5ff; }
+.sr-pdf-viewport { max-width: 100%; margin: 0 auto; }
+.sr-pdf-viewport canvas { display: block; max-width: 100%; height: auto; background: white; box-shadow: 0 12px 45px #0008; }
+.sr-epub-viewport { width: min(100%, 1050px); height: 100%; min-height: 0; background: white; }
+#srEpubViewport iframe { border: 0; }
+@media (max-width: 700px) {
+  .sr-header { padding: 9px 12px; gap: 10px; }
+  .sr-book-title { font-size: 13px; }
+  .sr-toolbar { justify-content: flex-start; padding: 8px; }
+  .sr-controls { gap: 6px; }
+  .sr-controls button, .sr-controls select { padding: 8px; font-size: 12px; }
+  .sr-reading-area { padding: 10px; }
+  .sr-sidebar { width: 210px; }
+}
