@@ -2481,6 +2481,36 @@ async function simpoBootStudentCentre() {
         </div>
       </div>
 
+      <div class="simpo-student-section" id="simpoStudentLibraryExplorer">
+        <div class="simpo-student-section-heading">
+          <div>
+            <h3>Explore learning resources</h3>
+            <p>Search and discover materials across your library.</p>
+          </div>
+        </div>
+        <input id="simpoStudentLibrarySearch" type="search"
+          placeholder="Search by title, subject or topic..."
+          aria-label="Search learning resources"
+          style="width:100%;box-sizing:border-box;padding:13px;border-radius:10px;border:1px solid var(--border-color, #888);background:var(--card-bg, transparent);color:inherit;margin-bottom:12px;">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;">
+          <select id="simpoStudentCategoryFilter" aria-label="Filter by category"
+            style="min-width:0;padding:11px;border-radius:9px;background:var(--card-bg,transparent);color:inherit;border:1px solid var(--border-color,#888);">
+            <option value="">All categories</option>
+          </select>
+          <select id="simpoStudentLevelFilter" aria-label="Filter by level"
+            style="min-width:0;padding:11px;border-radius:9px;background:var(--card-bg,transparent);color:inherit;border:1px solid var(--border-color,#888);">
+            <option value="">All levels</option>
+          </select>
+        </div>
+        <p id="simpoStudentLibraryResultCount" aria-live="polite"></p>
+        <div id="simpoStudentLibraryResults" class="simpo-student-resources">
+          <p>Loading library...</p>
+        </div>
+        <p style="margin-top:14px;">
+          <a href="${libraryUrl}" class="simpo-student-primary">Open full Student Library</a>
+        </p>
+      </div>
+
       <div class="simpo-student-next">
         <h3>Your learning journey starts here</h3>
         <p>Open the library to find materials suited to your studies. Your reading and learning progress features will be connected in the next development stages.</p>
@@ -2566,7 +2596,7 @@ async function simpoBootStudentCentre() {
       client.from("resources").select("id", { count: "exact", head: true }),
       client.from("resources").select("*")
         .order("created_at", { ascending: false })
-        .limit(6)
+        .limit(100)
     ]);
 
     const countElement = document.getElementById("simpoStudentResourceCount");
@@ -2589,14 +2619,89 @@ async function simpoBootStudentCentre() {
     const resources = resourcesResult.data || [];
     recentCountElement.textContent = resources.length.toString();
 
-    list.replaceChildren();
+    const search = document.getElementById("simpoStudentLibrarySearch");
+    const categoryFilter = document.getElementById("simpoStudentCategoryFilter");
+    const levelFilter = document.getElementById("simpoStudentLevelFilter");
+    const results = document.getElementById("simpoStudentLibraryResults");
+    const resultCount = document.getElementById("simpoStudentLibraryResultCount");
 
-    if (!resources.length) {
-      list.textContent = "No published resources are available yet.";
-      return;
+    const categories = [...new Set(resources.map(r => r.category).filter(Boolean))].sort();
+    const levels = [...new Set(resources.map(r => r.level).filter(Boolean))].sort();
+
+    categories.forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      categoryFilter.appendChild(option);
+    });
+
+    levels.forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      levelFilter.appendChild(option);
+    });
+
+    function renderStudentLibrary() {
+      const term = search.value.trim().toLowerCase();
+      const category = categoryFilter.value;
+      const level = levelFilter.value;
+
+      const filtered = resources.filter(resource => {
+        const searchable = [
+          resource.title, resource.description, resource.category,
+          resource.subject, resource.level, resource.topic,
+          resource.subtopic, resource.concept
+        ].filter(Boolean).join(" ").toLowerCase();
+
+        return (!term || searchable.includes(term))
+          && (!category || resource.category === category)
+          && (!level || resource.level === level);
+      });
+
+      resultCount.textContent =
+        `${filtered.length} resource${filtered.length === 1 ? "" : "s"} found`;
+
+      results.replaceChildren();
+
+      if (!filtered.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "No matching resources. Try changing your search or filters.";
+        results.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach(resource => {
+        const card = document.createElement("article");
+        card.className = "simpo-student-resource";
+
+        const title = document.createElement("strong");
+        title.textContent = resource.title || "Untitled resource";
+
+        const details = document.createElement("small");
+        details.textContent = [
+          resource.category, resource.subject, resource.level
+        ].filter(Boolean).join(" · ") || "Learning resource";
+
+        const description = document.createElement("p");
+        description.textContent = resource.description || "";
+        description.style.margin = "8px 0 0";
+        description.style.opacity = ".75";
+
+        card.append(title, details);
+        if (resource.description) card.appendChild(description);
+        results.appendChild(card);
+      });
     }
 
-    resources.forEach(resource => {
+    search.addEventListener("input", renderStudentLibrary);
+    categoryFilter.addEventListener("change", renderStudentLibrary);
+    levelFilter.addEventListener("change", renderStudentLibrary);
+
+    renderStudentLibrary();
+
+    list.replaceChildren();
+    resources.slice(0, 6).forEach(resource => {
       const card = document.createElement("article");
       card.className = "simpo-student-resource";
 
@@ -2605,9 +2710,7 @@ async function simpoBootStudentCentre() {
 
       const details = document.createElement("small");
       details.textContent = [
-        resource.category,
-        resource.subject,
-        resource.level
+        resource.category, resource.subject, resource.level
       ].filter(Boolean).join(" · ") || "Learning resource";
 
       card.append(title, details);
