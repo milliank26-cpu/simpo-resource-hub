@@ -2616,6 +2616,89 @@ async function simpoBootStudentCentre() {
       return;
     }
 
+
+    // SIMPO Student Digital Reader
+    const reader = document.createElement("div");
+    reader.id = "simpoStudentReaderModal";
+    reader.style.cssText = `
+      display:none; position:fixed; inset:0; z-index:99999;
+      background:rgba(0,0,0,.88); padding:12px;
+      box-sizing:border-box; flex-direction:column;
+    `;
+
+    reader.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#20242d;color:white;border-radius:10px 10px 0 0;">
+        <strong id="simpoReaderTitle">SIMPO Reader</strong>
+        <div style="display:flex;gap:8px;">
+          <a id="simpoReaderExternal" href="#" target="_blank" rel="noopener noreferrer"
+             style="color:white;padding:8px;text-decoration:none;">Open separately</a>
+          <button id="simpoReaderClose" type="button"
+             style="padding:8px 14px;border:0;border-radius:7px;cursor:pointer;">Close</button>
+        </div>
+      </div>
+      <iframe id="simpoReaderFrame" title="SIMPO Digital Reader"
+        style="width:100%;flex:1;min-height:0;border:0;background:white;"
+        allow="fullscreen"></iframe>
+    `;
+
+    document.body.appendChild(reader);
+
+    const readerFrame = reader.querySelector("#simpoReaderFrame");
+    const readerTitle = reader.querySelector("#simpoReaderTitle");
+    const readerExternal = reader.querySelector("#simpoReaderExternal");
+
+    function getStudentResourceUrl(resource) {
+      const possibleUrl =
+        resource.file_url ||
+        resource.download_url ||
+        resource.url ||
+        resource.storage_path ||
+        resource.file_path;
+
+      if (!possibleUrl) return null;
+
+      if (/^https?:\/\//i.test(possibleUrl)) {
+        return possibleUrl;
+      }
+
+      const result = client.storage.from("Files").getPublicUrl(possibleUrl);
+      return result?.data?.publicUrl || null;
+    }
+
+    function openStudentResource(resource) {
+      const url = getStudentResourceUrl(resource);
+
+      if (!url) {
+        alert("This resource does not have an accessible file attached yet.");
+        return;
+      }
+
+      readerTitle.textContent = resource.title || "SIMPO Digital Reader";
+      readerFrame.src = url;
+      readerExternal.href = url;
+      reader.style.display = "flex";
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeStudentReader() {
+      reader.style.display = "none";
+      readerFrame.src = "about:blank";
+      document.body.style.overflow = "";
+    }
+
+    reader.querySelector("#simpoReaderClose")
+      .addEventListener("click", closeStudentReader);
+
+    reader.addEventListener("click", event => {
+      if (event.target === reader) closeStudentReader();
+    });
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && reader.style.display === "flex") {
+        closeStudentReader();
+      }
+    });
+
     const resources = resourcesResult.data || [];
     recentCountElement.textContent = resources.length.toString();
 
@@ -2690,6 +2773,15 @@ async function simpoBootStudentCentre() {
 
         card.append(title, details);
         if (resource.description) card.appendChild(description);
+
+        const openButton = document.createElement("button");
+        openButton.type = "button";
+        openButton.textContent = "Open resource";
+        openButton.style.cssText =
+          "margin-top:12px;padding:9px 15px;border:0;border-radius:8px;background:var(--primary-color,#3659d9);color:white;cursor:pointer;font-weight:600;";
+        openButton.addEventListener("click", () => openStudentResource(resource));
+
+        card.appendChild(openButton);
         results.appendChild(card);
       });
     }
@@ -2714,6 +2806,15 @@ async function simpoBootStudentCentre() {
       ].filter(Boolean).join(" · ") || "Learning resource";
 
       card.append(title, details);
+
+      const openButton = document.createElement("button");
+      openButton.type = "button";
+      openButton.textContent = "Open resource";
+      openButton.style.cssText =
+        "margin-top:10px;padding:8px 13px;border:0;border-radius:8px;background:var(--primary-color,#3659d9);color:white;cursor:pointer;";
+      openButton.addEventListener("click", () => openStudentResource(resource));
+
+      card.appendChild(openButton);
       list.appendChild(card);
     });
 
