@@ -3070,4 +3070,182 @@ void simpoBootStudentCentre();
     console.error("SIMPO student bookmarks:", error);
   });
 
+
+  // SIMPO_STUDENT_READING_PROGRESS_V1
+  async function simpoSetupReadingProgress() {
+    const { data: authData } = await client.auth.getUser();
+    const user = authData?.user;
+    if (!user) return;
+
+    const { data: roles } = await client
+      .from("simpo_user_roles")
+      .select("role")
+      .eq("user_id", user.id);
+
+    if (!(roles || []).some(row => row.role === "student")) return;
+
+    async function saveProgress(resourceId, page, totalPages = null) {
+      if (!resourceId || !Number.isFinite(page) || page < 1) return;
+
+      const percent = totalPages > 0
+        ? Math.min(100, Math.round((page / totalPages) * 10000) / 100)
+        : 0;
+
+      const { error } = await client
+        .from("simpo_student_reading_progress")
+        .upsert({
+          student_user_id: user.id,
+          resource_id: resourceId,
+          current_page: Math.floor(page),
+          total_pages: totalPages || null,
+          progress_percent: percent,
+          last_read_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }, { onConflict: "student_user_id,resource_id" });
+
+      if (error) console.error("SIMPO reading progress:", error.message);
+    }
+
+    async function restoreProgress(resourceId) {
+      const { data, error } = await client
+        .from("simpo_student_reading_progress")
+        .select("current_page,total_pages,progress_percent")
+        .eq("student_user_id", user.id)
+        .eq("resource_id", resourceId)
+        .maybeSingle();
+
+      if (error) {
+        console.error("Could not restore reading progress:", error.message);
+        return null;
+      }
+      return data || null;
+    }
+
+    // Add a reading-history panel to the Student Centre.
+    let panel = document.getElementById("simpoReadingHistory");
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = "simpoReadingHistory";
+      panel.style.cssText =
+        "margin:24px 0;padding:20px;border:1px solid var(--border-color,#ddd);border-radius:14px;";
+      panel.innerHTML = `
+        <h2>Continue Reading</h2>
+        <p id="simpoReadingHistoryMessage">Your reading history will appear here.</p>
+        <div id="simpoReadingHistoryList"></div>
+      `;
+      const saved = document.getElementById("simpoStudentSavedLibrary");
+      const explorer = document.getElementById("simpoStudentLibraryExplorer");
+      const host = saved?.parentElement || explorer?.parentElement ||
+        document.querySelector(".dashboard-content, main") || document.body;
+      if (saved) saved.insertAdjacentElement("afterend", panel);
+      else if (explorer) explorer.insertAdjacentElement("afterend", panel);
+      else host.appendChild(panel);
+    }
+
+    async function loadHistory() {
+      const message = document.getElementById("simpoReadingHistoryMessage");
+      const list = document.getElementById("simpoReadingHistoryList");
+
+      const { data, error } = await client
+        .from("simpo_student_reading_progress")
+        .select("resource_id,current_page,total_pages,progress_percent,last_read_at")
+        .eq("student_user_id", user.id)
+        .order("last_read_at", { ascending: false })
+        .limit(10);
+
+      if (error) {
+        message.textContent = "Reading history could not be loaded.";
+        console.error(error);
+        return;
+      }
+
+      if (!data?.length) {
+        message.textContent = "You haven't started reading any resources yet.";
+        return;
+      }
+
+      const ids = data.map(item => item.resource_id);
+      const { data: resources } = await client
+        .from("resources")
+        .select("id,title")
+        .in("id", ids);
+
+      const resourceMap = new Map(
+        (resources || []).map(item => [String(item.id), item])
+      );
+
+      list.innerHTML = "";
+      data.forEach(item => {
+        const resource = resourceMap.get(String(item.resource_id));
+        if (!resource) return;
+
+        const row = document.createElement("div");
+        row.style.cssText = "padding:12px 0;border-bottom:1px solid var(--border-color,#ddd);";
+
+        const title = document.createElement("strong");
+        title.textContent = resource.title || "Learning resource";
+
+        const detail = document.createElement("p");
+        detail.textContent = item.total_pages
+          ? `Last position: page ${item.current_page} of ${item.total_pages} (${item.progress_percent}%)`
+          : `Last position: page ${item.current_page}`;
+
+        row.append(title, detail);
+        list.appendChild(row);
+      });
+
+      message.textContent = "Your latest reading activity.";
+    }
+
+    // Make the reader save progress when the browser PDF viewer
+    // exposes a page number through its URL fragment.
+    const frame = document.getElementById("simpoReaderFrame");
+    if (frame && !frame.dataset.progressListener) {
+      frame.dataset.progressListener = "true";
+
+      let activeResourceId = null;
+      let saveTimer = null;
+
+      document.addEventListener("click", async event => {
+        const opener = event.target.closest(
+          "[data-resource-id][data-engagement], [data-resource-id]"
+        );
+        if (!opener) return;
+
+        activeResourceId = opener.dataset.resourceId;
+        if (!activeResourceId) return;
+
+        const saved = await restoreProgress(activeResourceId);
+        if (saved?.current_page > 1) {
+          const currentUrl = frame.src;
+          if (currentUrl && !currentUrl.includes("#page=")) {
+            frame.src = currentUrl + "#page=" + saved.current_page;
+          }
+        }
+      });
+
+      frame.addEventListener("load", () => {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          if (!activeResourceId) return;
+          try {
+            const match = frame.contentWindow.location.hash.match(/page=(\d+)/);
+            const page = match ? Number(match[1]) : 1;
+            saveProgress(activeResourceId, page);
+            loadHistory();
+          } catch (_) {
+            // Cross-origin PDF viewers do not expose their internal page state.
+            // Their progress cannot be read reliably from the parent page.
+          }
+        }, 500);
+      });
+    }
+
+    await loadHistory();
+  }
+
+  simpoSetupReadingProgress().catch(error =>
+    console.error("SIMPO reading progress setup:", error)
+  );
+
 })();
