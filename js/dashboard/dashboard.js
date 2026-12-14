@@ -4318,15 +4318,46 @@ void simpoBootStudentCentre();
         }
 
         if (availability === "free" && fileUrl) {
-          const open = document.createElement("a");
-          open.href = fileUrl;
-          open.target = "_blank";
-          open.rel = "noopener noreferrer";
-          open.textContent = "Open or download resource";
+          const actions = document.createElement("div");
+          actions.style.cssText =
+            "display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;";
+
+          const open = document.createElement("button");
+          open.type = "button";
+          open.textContent = "Read in SIMPO Reader";
           open.style.cssText =
-            "display:inline-block;margin-top:18px;padding:11px 16px;" +
-            "background:#315fc4;color:white;border-radius:8px;text-decoration:none;";
-          detailContent.appendChild(open);
+            "padding:11px 16px;background:#315fc4;color:white;" +
+            "border:0;border-radius:8px;cursor:pointer;font-weight:600;";
+          open.addEventListener("click", async () => {
+            try {
+              if (!window.SIMPOReader || !window.SIMPOReader.open) {
+                throw new Error("SIMPO Reader is unavailable.");
+              }
+              window.SIMPOReader.client = client;
+              detailModal.hidden = true;
+              await window.SIMPOReader.open({
+                ...item,
+                file_url: fileUrl
+              });
+            } catch (error) {
+              console.error("SIMPO Reader launch:", error);
+              detailModal.hidden = false;
+              alert("The reader could not open this resource. Please try again.");
+            }
+          });
+          actions.appendChild(open);
+
+          const download = document.createElement("a");
+          download.href = fileUrl;
+          download.download = "";
+          download.rel = "noopener noreferrer";
+          download.textContent = "Download";
+          download.style.cssText =
+            "display:inline-block;padding:11px 16px;background:#273449;" +
+            "color:white;border-radius:8px;text-decoration:none;";
+          actions.appendChild(download);
+
+          detailContent.appendChild(actions);
         } else if (availability === "paid") {
           const note = document.createElement("p");
           note.textContent = "Purchase access is not yet connected for this resource.";
