@@ -3248,4 +3248,152 @@ void simpoBootStudentCentre();
     console.error("SIMPO reading progress setup:", error)
   );
 
+
+  // SIMPO_STUDENT_BOOKCHECK_V1
+  async function simpoSetupBookCheck() {
+    const { data: authData } = await client.auth.getUser();
+    const user = authData?.user;
+    if (!user) return;
+
+    const { data: roles } = await client.from("simpo_user_roles")
+      .select("role").eq("user_id", user.id);
+
+    if (!(roles || []).some(r => r.role === "student")) return;
+
+    if (document.getElementById("simpoBookCheck")) return;
+
+    const panel = document.createElement("section");
+    panel.id = "simpoBookCheck";
+    panel.style.cssText = "margin:24px 0;padding:20px;border:1px solid var(--border-color,#ddd);border-radius:14px;";
+    panel.innerHTML = `
+      <h2>SIMPO BookCheck</h2>
+      <p>Search the SIMPO library to verify books and learning resources.</p>
+      <form id="simpoBookCheckForm">
+        <input id="simpoBookCheckQuery" type="search" required minlength="2" placeholder="Book title or author" style="padding:10px;width:min(100%,400px)">
+        <button type="submit">Search library</button>
+      </form>
+      <p id="simpoBookCheckMessage" role="status"></p>
+      <div id="simpoBookCheckResults"></div>
+      <details style="margin-top:20px">
+        <summary><strong>Report a book or incorrect listing</strong></summary>
+        <form id="simpoBookCheckReport" style="display:grid;gap:10px;margin-top:12px">
+          <input id="simpoReportTitle" required placeholder="Book title">
+          <input id="simpoReportAuthor" placeholder="Author (optional)">
+          <select id="simpoReportReason" required>
+            <option value="">Choose a reason</option>
+            <option>Incorrect book information</option>
+            <option>Broken or unavailable resource</option>
+            <option>Suspected copyright concern</option>
+            <option>Duplicate listing</option>
+            <option>Other concern</option>
+          </select>
+          <textarea id="simpoReportDetails" placeholder="Explain the issue (optional)"></textarea>
+          <button type="submit">Submit report</button>
+        </form>
+        <p id="simpoBookCheckReportMessage" role="status"></p>
+      </details>`;
+
+    const history = document.getElementById("simpoReadingHistory");
+    const saved = document.getElementById("simpoStudentSavedLibrary");
+    const explorer = document.getElementById("simpoStudentLibraryExplorer");
+    if (history) history.after(panel);
+    else if (saved) saved.after(panel);
+    else if (explorer) explorer.after(panel);
+    else (document.querySelector("main") || document.body).appendChild(panel);
+
+    let matches = [];
+
+    const form = document.getElementById("simpoBookCheckForm");
+    const results = document.getElementById("simpoBookCheckResults");
+    const message = document.getElementById("simpoBookCheckMessage");
+
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      const term = document.getElementById("simpoBookCheckQuery").value.trim();
+      message.textContent = "Searching...";
+      results.replaceChildren();
+
+      const safe = term.replace(/[%,()]/g, " ").trim();
+      const { data, error } = await client.from("resources")
+        .select("*")
+        .ilike("title", "%" + safe + "%")
+        .order("created_at", { ascending: false })
+        .limit(30);
+
+      if (error) {
+        message.textContent = "Search failed: " + error.message;
+        return;
+      }
+
+      matches = data || [];
+      if (!matches.length) {
+        message.textContent = "No matching SIMPO listing found. You can report the book below.";
+        return;
+      }
+
+      message.textContent = matches.length + " matching listing(s) found.";
+
+      matches.forEach(book => {
+        const card = document.createElement("article");
+        card.style.cssText = "padding:14px;margin:10px 0;border:1px solid var(--border-color,#ddd);border-radius:10px;";
+        const title = document.createElement("h3");
+        title.textContent = book.title || "Untitled";
+        card.appendChild(title);
+
+        ["author", "subject", "level", "category"].forEach(key => {
+          if (book[key]) {
+            const p = document.createElement("p");
+            p.textContent = key.charAt(0).toUpperCase() + key.slice(1) + ": " + book[key];
+            card.appendChild(p);
+          }
+        });
+
+        const availability = document.createElement("p");
+        availability.textContent = book.is_free === false
+          ? "Availability: Paid listing"
+          : "Availability: Free listing";
+        card.appendChild(availability);
+
+        const report = document.createElement("button");
+        report.type = "button";
+        report.textContent = "Report this listing";
+        report.onclick = () => {
+          document.getElementById("simpoReportTitle").value = book.title || "";
+          document.getElementById("simpoReportAuthor").value = book.author || "";
+          document.getElementById("simpoBookCheckReport").scrollIntoView({behavior:"smooth"});
+        };
+        card.appendChild(report);
+        results.appendChild(card);
+      });
+    });
+
+    document.getElementById("simpoBookCheckReport").addEventListener("submit", async e => {
+      e.preventDefault();
+      const output = document.getElementById("simpoBookCheckReportMessage");
+      const title = document.getElementById("simpoReportTitle").value.trim();
+      const author = document.getElementById("simpoReportAuthor").value.trim();
+      const reason = document.getElementById("simpoReportReason").value;
+      const details = document.getElementById("simpoReportDetails").value.trim();
+      const match = matches.find(b => (b.title || "").toLowerCase() === title.toLowerCase());
+
+      output.textContent = "Submitting...";
+      const { error } = await client.from("simpo_bookcheck_reports").insert({
+        student_user_id: user.id,
+        resource_id: match?.id || null,
+        reported_title: title,
+        reported_author: author || null,
+        report_reason: reason,
+        report_details: details || null
+      });
+
+      output.textContent = error
+        ? "Report failed: " + error.message
+        : "Report submitted successfully.";
+
+      if (!error) e.target.reset();
+    });
+  }
+
+  simpoSetupBookCheck().catch(error => console.error("SIMPO BookCheck:", error));
+
 })();
