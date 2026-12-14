@@ -2826,4 +2826,248 @@ async function simpoBootStudentCentre() {
 
 void simpoBootStudentCentre();
 
+
+  // SIMPO_STUDENT_BOOKMARKS_V1
+  async function simpoSetupStudentBookmarks() {
+    if (!window.supabase || !client) return;
+
+    const { data: authData } = await client.auth.getUser();
+    const user = authData?.user;
+    if (!user) return;
+
+    const { data: roleRows } = await client
+      .from("simpo_user_roles")
+      .select("role")
+      .eq("user_id", user.id);
+
+    if (!(roleRows || []).some(row => row.role === "student")) return;
+
+    let savedIds = new Set();
+    const panelId = "simpoStudentSavedLibrary";
+
+    let panel = document.getElementById(panelId);
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = panelId;
+      panel.style.cssText =
+        "margin:24px 0;padding:20px;border:1px solid var(--border-color,#ddd);border-radius:14px;";
+
+      panel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0 0 5px;">My Saved Library</h2>
+            <p style="margin:0;opacity:.75;">Resources you have bookmarked for later.</p>
+          </div>
+          <button type="button" id="simpoRefreshBookmarks">Refresh</button>
+        </div>
+        <p id="simpoBookmarkMessage" role="status" style="margin:12px 0;"></p>
+        <div id="simpoSavedResourceList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;"></div>
+      `;
+
+      const explorer = document.getElementById("simpoStudentLibraryExplorer");
+      const host = explorer?.parentElement ||
+        document.querySelector("#simpoStudentCentre, .dashboard-content, main") ||
+        document.body;
+
+      if (explorer?.parentElement) {
+        explorer.insertAdjacentElement("afterend", panel);
+      } else {
+        host.appendChild(panel);
+      }
+    }
+
+    const message = document.getElementById("simpoBookmarkMessage");
+    const list = document.getElementById("simpoSavedResourceList");
+
+    function showMessage(text, isError = false) {
+      if (!message) return;
+      message.textContent = text;
+      message.style.color = isError ? "#c0392b" : "inherit";
+    }
+
+    function resourceUrl(resource) {
+      const direct = resource.file_url || resource.download_url ||
+        resource.url || resource.storage_path || resource.file_path;
+
+      if (direct && /^https?:\/\//i.test(direct)) return direct;
+
+      const path = resource.storage_path || resource.file_path;
+      if (path) {
+        const result = client.storage.from("Files").getPublicUrl(path);
+        return result?.data?.publicUrl || "";
+      }
+      return "";
+    }
+
+    async function loadSavedResources() {
+      showMessage("Loading saved resources...");
+      const { data: bookmarks, error } = await client
+        .from("simpo_student_bookmarks")
+        .select("resource_id, created_at")
+        .eq("student_user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        showMessage("Could not load saved resources: " + error.message, true);
+        return;
+      }
+
+      const ids = (bookmarks || []).map(item => item.resource_id);
+      savedIds = new Set(ids);
+      updateBookmarkButtons();
+
+      if (!ids.length) {
+        list.innerHTML = "";
+        showMessage("You haven't saved any resources yet. Use the Bookmark button in the Student Library.");
+        return;
+      }
+
+      const { data: resources, error: resourceError } = await client
+        .from("resources")
+        .select("*")
+        .in("id", ids);
+
+      if (resourceError) {
+        showMessage("Your bookmarks loaded, but the resources could not be displayed: " + resourceError.message, true);
+        return;
+      }
+
+      const byId = new Map((resources || []).map(item => [String(item.id), item]));
+      list.innerHTML = "";
+
+      ids.forEach(id => {
+        const resource = byId.get(String(id));
+        if (!resource) return;
+
+        const card = document.createElement("article");
+        card.style.cssText =
+          "padding:14px;border:1px solid var(--border-color,#ddd);border-radius:12px;";
+
+        const heading = document.createElement("h3");
+        heading.textContent = resource.title || "Untitled resource";
+        heading.style.marginTop = "0";
+
+        const description = document.createElement("p");
+        description.textContent = resource.description || resource.subject || "Saved learning resource";
+
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+
+        const url = resourceUrl(resource);
+        if (url) {
+          const open = document.createElement("a");
+          open.href = url;
+          open.target = "_blank";
+          open.rel = "noopener noreferrer";
+          open.textContent = "Open resource";
+          open.style.cssText = "padding:8px 12px;border:1px solid currentColor;border-radius:8px;";
+          actions.appendChild(open);
+        }
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Remove bookmark";
+        remove.dataset.simpoBookmarkAction = "remove";
+        remove.dataset.resourceId = id;
+        actions.appendChild(remove);
+
+        card.append(heading, description, actions);
+        list.appendChild(card);
+      });
+
+      showMessage(`${resources?.length || 0} saved resource(s).`);
+    }
+
+    function updateBookmarkButtons() {
+      document.querySelectorAll("[data-simpo-bookmark-action='toggle']").forEach(button => {
+        const id = button.dataset.resourceId;
+        const saved = savedIds.has(String(id));
+        button.textContent = saved ? "Saved ✓" : "Bookmark";
+        button.setAttribute("aria-pressed", saved ? "true" : "false");
+      });
+    }
+
+    function addBookmarkControls(root = document) {
+      root.querySelectorAll("[data-resource-id]").forEach(source => {
+        const id = source.dataset.resourceId;
+        if (!id || source.dataset.simpoBookmarkAction) return;
+
+        const card = source.closest(
+          "article, .resource-card, .resource-item, .library-card, .simpo-resource-card, li"
+        ) || source.parentElement;
+
+        if (!card || card.querySelector(
+          `[data-simpo-bookmark-action="toggle"][data-resource-id="${CSS.escape(String(id))}"]`
+        )) return;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.simpoBookmarkAction = "toggle";
+        button.dataset.resourceId = id;
+        button.style.cssText = "margin:6px 4px;padding:7px 11px;border-radius:8px;";
+        button.textContent = savedIds.has(String(id)) ? "Saved ✓" : "Bookmark";
+        button.setAttribute("aria-pressed", savedIds.has(String(id)) ? "true" : "false");
+        source.insertAdjacentElement("afterend", button);
+      });
+    }
+
+    async function changeBookmark(id, action) {
+      if (!id) return;
+      showMessage(action === "remove" ? "Removing bookmark..." : "Saving bookmark...");
+
+      let result;
+      if (action === "remove") {
+        result = await client
+          .from("simpo_student_bookmarks")
+          .delete()
+          .eq("student_user_id", user.id)
+          .eq("resource_id", id);
+      } else {
+        result = await client
+          .from("simpo_student_bookmarks")
+          .insert({ student_user_id: user.id, resource_id: id });
+      }
+
+      if (result.error) {
+        showMessage("Bookmark could not be updated: " + result.error.message, true);
+        return;
+      }
+
+      await loadSavedResources();
+    }
+
+    document.addEventListener("click", event => {
+      const button = event.target.closest("[data-simpo-bookmark-action]");
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const action = button.dataset.simpoBookmarkAction === "remove"
+        ? "remove"
+        : (savedIds.has(String(button.dataset.resourceId)) ? "remove" : "add");
+
+      changeBookmark(button.dataset.resourceId, action);
+    });
+
+    document.getElementById("simpoRefreshBookmarks")
+      ?.addEventListener("click", loadSavedResources);
+
+    addBookmarkControls();
+    const observer = new MutationObserver(records => {
+      records.forEach(record => {
+        record.addedNodes.forEach(node => {
+          if (node.nodeType === 1) addBookmarkControls(node);
+        });
+      });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    await loadSavedResources();
+    addBookmarkControls();
+  }
+
+  simpoSetupStudentBookmarks().catch(error => {
+    console.error("SIMPO student bookmarks:", error);
+  });
+
 })();
