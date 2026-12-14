@@ -2419,4 +2419,207 @@ async function initialise() {
   });
 
   initialise();
+
+async function simpoBootStudentCentre() {
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError || !authData?.user) return;
+
+    const user = authData.user;
+
+    const { data: roles, error: roleError } = await client
+      .from("simpo_user_roles")
+      .select("role")
+      .eq("user_id", user.id);
+
+    if (roleError || !roles?.some(item => item.role === "student")) return;
+    if (document.getElementById("simpoStudentDashboard")) return;
+
+    const libraryLink = [...document.querySelectorAll("a")].find(a =>
+      a.textContent.trim().toLowerCase().includes("student library")
+    );
+
+    const libraryUrl = libraryLink?.getAttribute("href") || "index.html";
+
+    const panel = document.createElement("section");
+    panel.id = "simpoStudentDashboard";
+    panel.className = "simpo-student-dashboard";
+
+    panel.innerHTML = `
+      <div class="simpo-student-welcome">
+        <div>
+          <span class="simpo-student-eyebrow">SIMPO STUDENT CENTRE</span>
+          <h2>Welcome to your learning space</h2>
+          <p>Discover learning materials, explore books and keep moving forward.</p>
+        </div>
+        <a class="simpo-student-primary" href="${libraryUrl}">Explore Student Library</a>
+      </div>
+
+      <div class="simpo-student-stats">
+        <article class="simpo-student-stat">
+          <span>Available resources</span>
+          <strong id="simpoStudentResourceCount">Loading...</strong>
+          <small>Published learning materials</small>
+        </article>
+        <article class="simpo-student-stat">
+          <span>Recent additions</span>
+          <strong id="simpoStudentRecentCount">Loading...</strong>
+          <small>Recently added materials</small>
+        </article>
+      </div>
+
+      <div class="simpo-student-section">
+        <div class="simpo-student-section-heading">
+          <div>
+            <h3>Recently added</h3>
+            <p>Explore the latest learning materials.</p>
+          </div>
+          <a href="${libraryUrl}">View library →</a>
+        </div>
+        <div id="simpoStudentRecentResources" class="simpo-student-resources">
+          <p>Loading learning resources...</p>
+        </div>
+      </div>
+
+      <div class="simpo-student-next">
+        <h3>Your learning journey starts here</h3>
+        <p>Open the library to find materials suited to your studies. Your reading and learning progress features will be connected in the next development stages.</p>
+      </div>
+    `;
+
+    const style = document.createElement("style");
+    style.id = "simpoStudentDashboardStyles";
+    style.textContent = `
+      .simpo-student-dashboard {
+        display:grid; gap:22px; margin:24px 0;
+        width:100%; color:var(--text-primary,inherit);
+      }
+      .simpo-student-welcome {
+        display:flex; justify-content:space-between; align-items:center;
+        flex-wrap:wrap; gap:20px; padding:28px;
+        border-radius:18px;
+        background:var(--card-bg,rgba(100,120,160,.10));
+        border:1px solid var(--border-color,rgba(128,128,128,.2));
+      }
+      .simpo-student-eyebrow {
+        font-size:11px; letter-spacing:1.5px; font-weight:700;
+        opacity:.7;
+      }
+      .simpo-student-welcome h2 { margin:9px 0; font-size:25px; }
+      .simpo-student-welcome p,.simpo-student-section-heading p {
+        margin:0; opacity:.72;
+      }
+      .simpo-student-primary {
+        display:inline-block; padding:12px 19px; border-radius:10px;
+        background:var(--primary-color,#3659d9); color:white;
+        text-decoration:none; font-weight:700;
+      }
+      .simpo-student-stats {
+        display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px;
+      }
+      .simpo-student-stat,.simpo-student-next {
+        padding:20px; border-radius:14px;
+        background:var(--card-bg,rgba(128,128,128,.08));
+        border:1px solid var(--border-color,rgba(128,128,128,.2));
+      }
+      .simpo-student-stat span,.simpo-student-stat small {
+        display:block; opacity:.7;
+      }
+      .simpo-student-stat strong {
+        display:block; font-size:28px; margin:9px 0;
+      }
+      .simpo-student-section-heading {
+        display:flex; justify-content:space-between; align-items:center;
+        flex-wrap:wrap; gap:12px; margin-bottom:14px;
+      }
+      .simpo-student-section-heading h3,.simpo-student-next h3 {
+        margin:0 0 6px;
+      }
+      .simpo-student-section-heading a {
+        color:var(--primary-color,#3659d9); text-decoration:none;
+      }
+      .simpo-student-resources { display:grid; gap:10px; }
+      .simpo-student-resource {
+        padding:16px; border-radius:12px;
+        border:1px solid var(--border-color,rgba(128,128,128,.2));
+        background:var(--card-bg,rgba(128,128,128,.05));
+      }
+      .simpo-student-resource strong { display:block; margin-bottom:6px; }
+      .simpo-student-resource small { opacity:.7; }
+      .simpo-student-next p { margin-bottom:0; opacity:.75; }
+      @media(max-width:600px) {
+        .simpo-student-stats { grid-template-columns:1fr; }
+        .simpo-student-welcome { padding:20px; }
+        .simpo-student-welcome h2 { font-size:21px; }
+        .simpo-student-primary { width:100%; text-align:center; box-sizing:border-box; }
+      }
+    `;
+    document.head.appendChild(style);
+
+    const target = document.querySelector(
+      "#dashboardContent, .dashboard-content, .dashboard-main, main"
+    ) || document.body;
+
+    target.prepend(panel);
+
+    const [countResult, resourcesResult] = await Promise.all([
+      client.from("resources").select("id", { count: "exact", head: true }),
+      client.from("resources").select("*")
+        .order("created_at", { ascending: false })
+        .limit(6)
+    ]);
+
+    const countElement = document.getElementById("simpoStudentResourceCount");
+    const recentCountElement = document.getElementById("simpoStudentRecentCount");
+    const list = document.getElementById("simpoStudentRecentResources");
+
+    if (countResult.error) {
+      countElement.textContent = "—";
+    } else {
+      countElement.textContent = Number(countResult.count || 0).toLocaleString();
+    }
+
+    if (resourcesResult.error) {
+      recentCountElement.textContent = "—";
+      list.textContent = "Learning resources are temporarily unavailable.";
+      console.error("SIMPO Student resources:", resourcesResult.error);
+      return;
+    }
+
+    const resources = resourcesResult.data || [];
+    recentCountElement.textContent = resources.length.toString();
+
+    list.replaceChildren();
+
+    if (!resources.length) {
+      list.textContent = "No published resources are available yet.";
+      return;
+    }
+
+    resources.forEach(resource => {
+      const card = document.createElement("article");
+      card.className = "simpo-student-resource";
+
+      const title = document.createElement("strong");
+      title.textContent = resource.title || "Untitled resource";
+
+      const details = document.createElement("small");
+      details.textContent = [
+        resource.category,
+        resource.subject,
+        resource.level
+      ].filter(Boolean).join(" · ") || "Learning resource";
+
+      card.append(title, details);
+      list.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("SIMPO Student Dashboard:", error);
+  }
+}
+
+
+void simpoBootStudentCentre();
+
 })();
